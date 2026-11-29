@@ -1325,7 +1325,6 @@ extension CanvasBoardView {
         case .grow(let vertically, let delta): growTile(vertically: vertically, by: delta)
         case .balance: balanceTiles()
         case .sizeToContent: sizeTilesToContent()
-        case .beginPicking: beginPicking()
         case .focusPrevious: focusPreviousTile()
         case .stepTab(let step): stepTab(by: step)
         case .pullTabOut: if let id = focusedTile { pullTabOut(id) }

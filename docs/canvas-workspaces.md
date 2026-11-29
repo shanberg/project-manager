@@ -1,5 +1,12 @@
 # Working on the board
 
+> **2026-11-29: a layout no longer turns into the board under you.** ⌥B and Pick Cards on Canvas are
+> gone; Return after ⌥N offers Add Card's list on the chosen tile. ⌘− in a layout means the card you are
+> in, or nothing. ⌘W on a layout of one tile, or in Notes, closes the tab or the window rather than
+> stepping out to the canvas. Crossings between a layout and the board are cuts. The board itself is
+> going (plan: "Folio, from a high level", § Dropping the canvas view); sections below that describe
+> picking, ⌘− out of a workspace or the curved crossing are history.
+
 Two things were asked for, and they are one claim seen at two scales: **a board is a place you work,
 not a place you look.**
 
@@ -1322,7 +1329,6 @@ the board.
 | ⌥0 | Balance |
 | ⌥⇧0 | Size the columns to what's in them |
 | ⌥N | Choose where the next card goes |
-| ⌥B | The board, to pick cards |
 | ⌥⌫ | Take out the card that is showing |
 
 **They are the board's only when the board has the keyboard.** In a text card you are typing in, ⌥= types

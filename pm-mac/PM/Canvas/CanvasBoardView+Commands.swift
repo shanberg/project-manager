@@ -1907,9 +1907,8 @@ extension CanvasBoardView {
         guard isTiled else { return }
         let list = NSMenu()
         fillExistingCardsMenu(list)
-        // The same want by where the cards sit (⌥B), last in the list it is the other way into.
-        if !list.items.isEmpty { list.addItem(.separator()) }
-        add(list, pickCardsTitle, #selector(pickCardsOnBoard(_:)))
+        // No "Pick Cards on Canvas" after it any more: a layout doesn't zoom out to the board.
+        guard !list.items.isEmpty else { return }
         menu.addItem(withTitle: CanvasExistingCards.title, action: nil, keyEquivalent: "").submenu = list
     }
 
@@ -2997,23 +2996,13 @@ extension CanvasBoardView: NSUserInterfaceValidations {
         scrollView?.canvasScroll?.zoom(by: 1.25)
     }
 
-    /// **And out of any workspace, to the board.**
-    ///
-    /// A project's notes are its own card tiled alone, so the thing one step further out from them is
-    /// the board — which is exactly what ⌘− means everywhere else, said about a workspace instead of a
-    /// plane. That argument was written for the note view and was never about the note view: a tiling
-    /// of six cards is a workspace too, and the board is one step further out from it in exactly the
-    /// same sense.
-    ///
-    /// It costs nothing to say it for all of them, because a tiled board's own zoom is fixed — so this
-    /// was every tiled view where the key did nothing at all, not just one of them. It also used to be
-    /// the *only* keystroke that reliably left: ⌘↩ was the way out only when there was nothing left to
-    /// drill into, which stopped being true the moment you clicked a tile. ⌘↩ always leaves now, so
-    /// this is a second door rather than the one that had to work. See `leaveTiling`.
+    /// ⌘− on the board, or on the card you are in. Not out of a layout: see the guard.
     @objc func zoomOut(_ sender: Any?) {
         guard !zoomEngagedCard(by: -1) else { return }
         if restoreMaximizedCard() { return }
-        guard !isTiled else { return onGoToCanvas() }
+        // A layout holds still: ⌘− used to step out of it onto the board, which is the zoom-out you got
+        // when you meant to shrink a page or the notes (2026-11-29). It means the card or nothing.
+        guard !isTiled else { return }
         scrollView?.canvasScroll?.zoom(by: 1 / 1.25)
     }
 
@@ -3372,9 +3361,9 @@ extension CanvasBoardView: NSUserInterfaceValidations {
             // card and not the board — see `zoomIn`.
             return !isTiled || zoomableEngagedCard != nil
         case #selector(zoomOut(_:)):
-            // Live everywhere, unlike its siblings: in a tiled view zooming out of a workspace is the
-            // board, which is the one thing ⌘− can always mean here. See `zoomOut`.
-            return true
+            // As its siblings: in a tiled view it means the card you are in, or putting back a
+            // maximized card, never the board.
+            return !isTiled || zoomableEngagedCard != nil || maximizedCard != nil
         case #selector(zoomToFit(_:)):
             // A tiled view is a fixed view: the tiles were laid out to fill this window at this zoom,
             // and changing it would slide them out of it. Dim rather than ignored, so the menu says so.

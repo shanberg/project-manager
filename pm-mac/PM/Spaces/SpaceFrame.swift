@@ -1122,8 +1122,9 @@ final class SpaceFrame {
 
     /// ⌘W: the card in front, closed as a tab (`close`). False with nothing up, so the window closes.
     func closeFront() -> Bool {
-        // In a project's notes, ⌘W goes to the board: the notes don't close.
-        if notesShowing { showBoard(); return true }
+        // In a project's notes there is nothing smaller to close, so ⌘W is the window's, as anywhere on
+        // the Mac. It used to go to the board, which was a zoom out to the canvas you hadn't asked for.
+        if notesShowing { return false }
         guard let board, board.isTiled, let id = board.focusedTile ?? board.tiling?.ids.first else { return false }
         close(id)
         return true

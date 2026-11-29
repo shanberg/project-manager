@@ -481,9 +481,6 @@ enum MainMenu {
         let existing = NSMenu(title: CanvasExistingCards.title)
         existing.delegate = CanvasExistingCardsMenu.shared
         menu.addItem(withTitle: CanvasExistingCards.title, action: nil, keyEquivalent: "").submenu = existing
-        // The same, by where the cards sit — ⌥B on the canvas. Retitled while it is up.
-        menu.addItem(withTitle: "Pick Cards on Canvas", action: #selector(CanvasBoardView.pickCardsOnBoard(_:)),
-                     keyEquivalent: "")
         // The workspace, not a tile: every tile out into a window of its own, and back. See
         // `CanvasBoardView.popOutWorkspace`.
         menu.addItem(withTitle: "Move Tiles to Windows", action: #selector(CanvasBoardView.popOutWorkspace(_:)),
