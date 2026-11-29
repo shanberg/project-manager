@@ -579,20 +579,60 @@ struct CanvasTileSession: Equatable {
         return nearest.distance < 0.27 ? .beside(nearest.side) : middle
     }
 
+    /// How far outside every tile a drag still counts as aimed at the nearest one, in canvas points:
+    /// across the gap between two tiles and the margin at the window's edge, with a little over.
+    static let aimReach = CanvasTiling.edgeGap * 2
+
+    /// The tile a drag at `point` is aimed at: the one under it, or — off every tile, in the gap
+    /// between two or the margin round them all — the nearest within `reach`. Nil further out.
+    ///
+    /// **Nearest, not under.** The gaps are a few points wide, and a drag crossing one used to be over
+    /// nothing for the event or two it took: the drop mark went out and came back, and letting go there
+    /// did nothing at all. Asked as "which target is closest" there is no hole between two targets to
+    /// fall through. (The rule Dragology's `closest` makes of the same problem.) Ties go to the first id,
+    /// so the answer doesn't depend on a dictionary's order.
+    static func aimedTile(at point: CanvasPoint, in frames: [String: CanvasRect],
+                          reach: Double = aimReach) -> (id: String, frame: CanvasRect)? {
+        let distances = frames.map { (id: $0.key, frame: $0.value, distance: distance(from: point, to: $0.value)) }
+        guard let nearest = distances.min(by: { ($0.distance, $0.id) < ($1.distance, $1.id) }),
+              nearest.distance <= reach else { return nil }
+        return (nearest.id, nearest.frame)
+    }
+
+    /// What dropping aimed at `frame` does with the pointer at `point`: `drop(at:on:)` on it, and off
+    /// it — in the gap — a place beside it on the side the pointer is on.
+    static func drop(near point: CanvasPoint, on frame: CanvasRect, middle: Drop = .swap,
+                     tabsOnSide: Bool = false) -> Drop {
+        let past = (left: frame.minX - point.x, right: point.x - frame.maxX,
+                    above: frame.minY - point.y, below: point.y - frame.maxY)
+        let sides: [(Side, Double)] = [(.left, past.left), (.right, past.right),
+                                       (.above, past.above), (.below, past.below)]
+        let furthest = sides.max { $0.1 < $1.1 }!
+        guard furthest.1 > 0 else { return drop(at: point, on: frame, middle: middle, tabsOnSide: tabsOnSide) }
+        return .beside(furthest.0)
+    }
+
+    /// How far `point` is from `rect`: zero inside it.
+    static func distance(from point: CanvasPoint, to rect: CanvasRect) -> Double {
+        let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
+        let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
+        return (dx * dx + dy * dy).squareRoot()
+    }
+
     /// Where a card dragged in from outside the tiles (a sidebar row) lands with the pointer at `point`:
     /// the tile under it and what its place there does, or nil for nowhere.
     ///
     /// A card already up moves as a pulled tab does: a tile's middle joins its tabs, and its own tile is
     /// no place for it. Any other card takes a tile's place in its middle (`replace`).
     func drop(ofCard id: String, at point: CanvasPoint) -> (target: String, drop: Drop)? {
-        guard let under = tileFrames.first(where: { $0.value.contains(x: point.x, y: point.y) }) else { return nil }
+        guard let under = Self.aimedTile(at: point, in: tileFrames) else { return nil }
         let up = cards.contains(id)
-        let drop = Self.drop(at: point, on: under.value, middle: up ? .beside(.tab) : .swap,
-                             tabsOnSide: tabsOnSide(under.key))
-        if up, let own = position(of: id), own == position(of: under.key) {
+        let drop = Self.drop(near: point, on: under.frame, middle: up ? .beside(.tab) : .swap,
+                             tabsOnSide: tabsOnSide(under.id))
+        if up, let own = position(of: id), own == position(of: under.id) {
             if columns[own.column].tiles[own.tile].cards.count == 1 || drop == .beside(.tab) { return nil }
         }
-        return (under.key, drop)
+        return (under.id, drop)
     }
 
     /// Where something dragged in from outside the board — a note, a file, a link — lands with the pointer
@@ -603,9 +643,9 @@ struct CanvasTileSession: Equatable {
     /// a row chooses which of the board's cards a slot shows, and a drop is a new card — taking a tile
     /// out of view to show it would cost you the thing you were looking at.
     func drop(ofNewCardAt point: CanvasPoint) -> (target: String, drop: Drop)? {
-        guard let under = tileFrames.first(where: { $0.value.contains(x: point.x, y: point.y) }) else { return nil }
-        return (under.key, Self.drop(at: point, on: under.value, middle: .beside(.tab),
-                                     tabsOnSide: tabsOnSide(under.key)))
+        guard let under = Self.aimedTile(at: point, in: tileFrames) else { return nil }
+        return (under.id, Self.drop(near: point, on: under.frame, middle: .beside(.tab),
+                                    tabsOnSide: tabsOnSide(under.id)))
     }
 
     /// Whether `point` is on a tile's edges or its tab strip — the tiling's ground — rather than in its

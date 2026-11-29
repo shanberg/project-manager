@@ -339,11 +339,16 @@ extension CanvasBoardView {
             // A tab pulled out of a tile of several can land beside the tile it came from — that is
             // the commonest place for it — but not back into its own tabs, which is where it already
             // is. Its middle joins a tile's tabs rather than swapping, since one card is not a tile.
-            let under = base.first { ($0.key != id || pulling) && $0.value.contains(x: now.x, y: now.y) }
+            //
+            // In the gap between two tiles it is aimed at the nearer one, so the mark doesn't go out
+            // and come back as the pointer crosses (`CanvasTileSession.aimedTile`). Its own tile, unless
+            // pulling a tab, is nowhere to put it — and is asked like any other, so the gap beside it
+            // is its own as well rather than the neighbour's.
+            let under = CanvasTileSession.aimedTile(at: now, in: base).flatMap { $0.id != id || pulling ? $0 : nil }
             var next = under.map {
-                (target: $0.key, drop: CanvasTileSession.drop(at: now, on: $0.value,
-                                                              middle: pulling ? .beside(.tab) : .swap,
-                                                              tabsOnSide: tiling?.tabsOnSide($0.key) == true))
+                (target: $0.id, drop: CanvasTileSession.drop(near: now, on: $0.frame,
+                                                             middle: pulling ? .beside(.tab) : .swap,
+                                                             tabsOnSide: tiling?.tabsOnSide($0.id) == true))
             }
             if next?.target == id, next?.drop == .beside(.tab) { next = nil }
             guard next?.target != drop?.target || next?.drop != drop?.drop else { break }
