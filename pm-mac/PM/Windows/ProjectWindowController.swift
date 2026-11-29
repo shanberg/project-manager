@@ -710,18 +710,17 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSMen
     /// exactly what ⌘W falls through to. See `TextFocusWindow.performClose`.
     /// **⌘W means the smallest thing you are inside.**
     ///
-    /// Three answers, and they are one rule read at three depths. A tab with a Close — the notes, a
-    /// frame — closes. A workspace has no Close (`ProjectTabSet.close`), and what you mean by shutting
-    /// one is "I am done looking at this", which is the canvas: so ⌘W steps out to it, and the
-    /// workspace is exactly where you left it when you come back. On the canvas there is nothing left
-    /// inside the window, so this answers false and ⌘W means what it means everywhere else on this Mac.
+    /// A tile in a layout of several closes. A tab with a Close — the notes, a frame — closes. Past
+    /// that this answers false and ⌘W means what it means everywhere else on this Mac. A workspace used
+    /// to step out to the canvas instead, which stopped 2026-11-29: a layout never drops you onto the
+    /// board.
     ///
     /// - Returns: whether the key was spent here. False sends it on to `NSWindow.performClose`.
     func closeSelectedProjectTab() -> Bool {
         // ⌘W in a space: the card in front (unpinned, or off the board); the window when there's none.
         if let frame = split.spaceFrame { return frame.closeFront() }
         // In a layout, a space's or a project's: the focused tile out of it, as the grip's ✕. ⌘Z or
-        // ⇧⌘T puts it back. A layout of one tile still steps out to the canvas, below.
+        // ⇧⌘T puts it back. A layout of one tile closes its tab if it has a Close, else the window.
         if let board = split.canvasPane?.board, board.isTiled, (board.tiling?.ids.count ?? 0) > 1,
            let id = board.focusedTile ?? board.tiling?.ids.first {
             board.closeTileRemembering(id, inSpace: nil)
@@ -732,9 +731,9 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSMen
             split.tabModel.close(selected.id)
             return true
         }
-        guard !selected.view.isCanvas else { return false }
-        split.goToCanvas()
-        return true
+        // Not the canvas: stepping out of a layout onto the board is what ⌘W used to do here, and it
+        // was the zoom out you hadn't asked for (2026-11-29). Nothing smaller is left, so the window.
+        return false
     }
 
     // MARK: Sidebar

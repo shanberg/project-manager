@@ -109,7 +109,7 @@ enum CanvasBoardKeys {
         case moveFocus(CanvasNavigation.Direction)
         case removeTile
         case grow(vertically: Bool, by: Double)
-        case balance, sizeToContent, beginPicking, focusPrevious
+        case balance, sizeToContent, focusPrevious
         case stepTab(Int)
         case pullTabOut
         case beginPlacing, cancelPlacement
@@ -117,8 +117,8 @@ enum CanvasBoardKeys {
         case beep
     }
 
-    /// The workspace's keys (docs/canvas-workspaces.md §7k): ⌥ with the arrows, =, −, 0, `, [, ], T, N,
-    /// B and ⌫, and while ⌥N is choosing, the plain arrows, T and Return. Nil for a key the workspace
+    /// The workspace's keys (docs/canvas-workspaces.md §7k): ⌥ with the arrows, =, −, 0, `, [, ], T, N
+    /// and ⌫, and while ⌥N is choosing, the plain arrows, T and Return. Nil for a key the workspace
     /// doesn't take, which then goes on to the board's ordinary handling.
     ///
     /// **Never with ⌘ or ⌃**, so a menu's key equivalents stay the menu's. And these are keys rather than
@@ -146,6 +146,8 @@ enum CanvasBoardKeys {
         guard option else { return nil }
 
         if let direction = press.direction { return shift ? .moveTile(direction) : .moveFocus(direction) }
+        // No ⌥B: a layout no longer zooms out to the board to pick its cards (2026-11-29). Cards come in
+        // from the sidebar, a tile's + and Add Card ▸, so a stray ⌥B can't throw you onto the canvas.
         if press.specialKey == .delete { return .removeTile }
         // Shift changes the character these report, not only the flags: ⌥⇧= arrives as "+".
         switch press.characters {
@@ -153,7 +155,6 @@ enum CanvasBoardKeys {
         case "-", "_": return .grow(vertically: shift, by: -step)
         case "0": return .balance
         case ")": return .sizeToContent
-        case "b", "B": return .beginPicking
         case "`": return .focusPrevious
         case "[": return .stepTab(-1)
         case "]": return .stepTab(1)

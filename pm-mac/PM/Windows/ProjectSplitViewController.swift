@@ -641,7 +641,11 @@ final class ProjectSplitViewController: NSSplitViewController {
     }
 
     /// Build (or reveal) the content for the tab that is up, and tell everyone what changed.
-    func applySelectedTab(crossing: Bool = true) {
+    ///
+    /// A cut unless `crossing` asks for the zoom between a layout and the canvas. Nothing asks any more
+    /// (2026-11-29): the crossing was the board zooming out from under a layout, which is the motion
+    /// and the cost a layout is meant not to have.
+    func applySelectedTab(crossing: Bool = false) {
         let tab = tabs.selected
         // Read before the swap, because after it this pane is hidden and its board is no longer where
         // the window is looking. See `handOver`.
@@ -916,7 +920,7 @@ final class ProjectSplitViewController: NSSplitViewController {
     /// `crossing: false` cuts rather than drawing the crossing: for a caller about to tile a card on
     /// the canvas at once (a space's sidebar), where the crossing would play the board leaving the
     /// layout's tiles — the board between the layout and the card.
-    func goToCanvas(crossing: Bool = true) {
+    func goToCanvas(crossing: Bool = false) {
         guard tabs.selectedID != tabs.canvasID else { return }
         tabs.select(tabs.canvasID)
         applySelectedTab(crossing: crossing)

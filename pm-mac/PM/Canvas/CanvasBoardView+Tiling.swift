@@ -231,49 +231,18 @@ extension CanvasBoardView {
         CanvasTiling.centre(framing: session.area, margins: tileMargins(atZoom: 1))
     }
 
-    /// The whole of a crossing: the zoom, and the cards taking their new places, as **one movement on a
-    /// curved path**.
+    /// The whole of a crossing between a layout and the board: the zoom, and the cards taking their new
+    /// places.
     ///
-    /// **The two halves must not spend themselves at the same rate.** Run on one clock — which is how
-    /// this shipped until now — the cards and the magnification describe the same trajectory, the eye
-    /// reads one movement instead of two, and what is lost is the half that says which card went where.
-    /// Sequenced instead, in two beats, the cards become perfectly legible and the seam is all you see.
-    /// So they are offset in phase: both start together and end together over `curvedCrossing`, and the
-    /// leader is two thirds of the way there when the trailer is a tenth. Nothing stops, nothing starts,
-    /// and the pair trace a curve rather than a diagonal or a corner. See `Motion.Phase`.
-    ///
-    /// **The cards move at whichever zoom shows the whole journey.** Zooming in they lead, gathering
-    /// into the tile arrangement while the board is still wide enough to show every card's trip, and the
-    /// window closes on what they made; zooming out the view widens first and they follow it home.
-    ///
-    /// **The zoom travels on the compositor**, which is not an optimisation here but the thing that
-    /// makes the rest legal: the magnification is final from the first frame, so a card's frame means
-    /// one thing for the whole crossing while the two curves disagree about the time. `leaveTiling`'s
-    /// warning — cards set flying toward frames measured in the old zoom, landing at their 100% size on
-    /// a board at 35% — is about the hazard this replaces, and it is why the two were welded to one
-    /// clock in the first place.
-    ///
-    /// Measured on the picker against every other way of doing it, three round trips apiece
-    /// interleaved: going in, one clock dropped 11, 10 and 9 frames of 22 and this 4, 4 and 2; coming
-    /// out, one clock 11, 8 and 10 and this 2, 1 and 2, worst frame 33ms against 43-50ms.
+    /// **A cut, always** (2026-11-29). It used to be one curved movement over 0.42s, the zoom on the
+    /// compositor and the cards offset in phase so each card's trip read. It was the board zooming out
+    /// from under a layout, which is exactly the motion and the cost a layout is meant not to have, so
+    /// `animated` no longer changes anything here. Kept as one place for both halves to happen, in the
+    /// order `leaveTiling` explains, until the board itself goes.
     func cross(to zoom: CGFloat, centre: CanvasPoint, layout next: CanvasLayout, animated: Bool) {
-        guard animated, let scroll = scrollView?.canvasScroll else {
-            scrollView?.canvasScroll?.fly(to: zoom, centre: centre, animated: animated)
-            setLayout(next, animated: animated)
-            return
-        }
-        let widening = zoom < scroll.magnification
-        scroll.fly(to: zoom, centre: centre, animated: true, byTransform: true,
-                   curve: widening ? .leads : .trails, seconds: Self.curvedCrossing)
-        setLayout(next, animated: true, seconds: Self.curvedCrossing,
-                  timing: widening ? Motion.Phase.trails.timing : Motion.settle)
+        scrollView?.canvasScroll?.fly(to: zoom, centre: centre, animated: false)
+        setLayout(next, animated: false)
     }
-
-    /// How long a crossing takes. Longer than the 0.3s the two halves used to share, because they no
-    /// longer overlap perfectly and the trailing one needs room to finish without hurrying — and not
-    /// much longer, because the version of this that ran two beats of 0.3s was wrong in the 0.6 as much
-    /// as in the two.
-    private static let curvedCrossing = 0.42
 
     // MARK: Arriving from the pane before this one
 
@@ -964,12 +933,21 @@ extension CanvasBoardView {
         showPlacement(session)
     }
 
-    /// Return while choosing: done. The place is kept until a card arrives, and the board opens to pick
-    /// it from (`beginPicking`) — the first card you click there goes to the place you chose.
+    /// Return while choosing: done. The place is kept until a card arrives, and the cards that could go
+    /// there are offered on the tile you chose, as Add Card ▸ lists them — the first one picked goes to
+    /// that place (`addExistingCard` → `addToTiling` → `nextPlacement`).
+    ///
+    /// It used to zoom out to the board to pick from (`beginPicking`), which is gone from layouts
+    /// (2026-11-29): a layout never turns into the canvas under you.
     func confirmPlacement() {
         isChoosingPlacement = false
         overlay.needsDisplay = true
-        beginPicking()
+        guard let target = tiling?.preselection?.target, let frame = tiling?.tileFrames[target] else { return }
+        let menu = NSMenu()
+        fillExistingCardsMenu(menu)
+        guard !menu.items.isEmpty else { return NSSound.beep() }
+        let place = viewRect(frame)
+        menu.popUp(positioning: nil, at: NSPoint(x: place.midX, y: place.midY), in: self)
     }
 
     // MARK: The board as the picker

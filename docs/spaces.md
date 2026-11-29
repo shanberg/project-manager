@@ -171,7 +171,7 @@ Decided 2026-11-13: a tile is a tab. Spaces and projects alike (`SpaceFrame.clos
 
 - Close: ⌘W, a row's ✕ or Close, middle-click, the grip's ✕, a tab's ✕, a tab strip's Close Tab and Close Other Tabs, a picked row's Close N Cards.
 - A pinned card or favourite: off the screen, stopped, still pinned (Arc's; `closePinned`). Its ✕ shows only while it's on screen.
-- A project's notes card: as a pinned card. ⌘W in Notes goes to the board.
+- A project's notes card: as a pinned card. ⌘W in Notes closes the window (2026-11-29; it used to go to the board).
 - Any other card: off the board, a space's or a project's. Into Archived Cards (reason Closed) and ⇧⌘T. One ⌘Z puts the card and the layout back.
 - Never asks and never trashes a file: a document card's file stays in the project's docs. The board's Delete still asks.
 - What comes forward, as a browser closing a tab (`SpaceClosing.plan`):

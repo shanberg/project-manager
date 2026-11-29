@@ -61,7 +61,7 @@ final class CanvasBoardKeysTests: XCTestCase {
     func testTheRestOfTheWorkspaceKeys() {
         XCTAssertEqual(workspace(chars("0", .option)), .balance)
         XCTAssertEqual(workspace(chars(")", [.option, .shift])), .sizeToContent)
-        XCTAssertEqual(workspace(chars("b", .option)), .beginPicking)
+        XCTAssertNil(workspace(chars("b", .option)), "⌥B no longer zooms a layout out to the board")
         XCTAssertEqual(workspace(chars("`", .option)), .focusPrevious)
         XCTAssertEqual(workspace(chars("[", .option)), .stepTab(-1))
         XCTAssertEqual(workspace(chars("]", .option)), .stepTab(1))
