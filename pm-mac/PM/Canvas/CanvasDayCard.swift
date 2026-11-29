@@ -731,13 +731,22 @@ struct CanvasDayCard: View {
                 // How long it ran, under when it began, and only when asked for
                 // (docs/time-tracking.md D6). The rail is still not scaled by it: this says what the
                 // sitting cost, and the block's height still says what it holds.
-                if let end = Self.endClock(sitting) {
+                if let kind = sitting.kind {
+                    // A write no attention was on is a line, not a stretch of time (A4, H2).
+                    Text(Self.kindLabel(kind))
+                        .font(.system(size: 9.5 * zoom))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 0.5)
+                        .background(Capsule().fill(.quaternary))
+                        .lineLimit(1)
+                } else if let end = Self.endClock(sitting) {
                     Text("– \(end)")
                         .font(.system(size: 9.5 * zoom).monospacedDigit())
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
-                if model.showsDurations, let seconds = sitting.seconds {
+                if model.showsDurations, sitting.kind == nil, let seconds = sitting.seconds {
                     Text(durationLabel(seconds))
                         .font(.system(size: 9.5 * zoom).monospacedDigit())
                         .foregroundStyle(.tertiary)
@@ -761,7 +770,18 @@ struct CanvasDayCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 chip(sitting)
                     .ifCondition(sittingCard != nil) { view in view.onDrag { sittingCard?(sitting) ?? NSItemProvider() } }
-                if model.spec.period.isSpan {
+                if sitting.kind != nil {
+                    // One line: what was written, without the block a session you sat down to gets.
+                    let lede = sittingLede(name: "", prose: sitting.prose)
+                    let counts = CanvasDayRows.counts(sitting)
+                    let line = [lede.isEmpty ? nil : lede, counts.isEmpty ? nil : counts].compactMap { $0 }
+                    if !line.isEmpty {
+                        Text(line.joined(separator: " · "))
+                            .font(.system(size: 11.5 * zoom))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                } else if model.spec.period.isSpan {
                     // The chip already says the sitting's name, so the lede is what it says.
                     let lede = sittingLede(name: "", prose: sitting.prose)
                     if !lede.isEmpty, lede != sitting.name {
@@ -795,7 +815,15 @@ struct CanvasDayCard: View {
         }
         .padding(.leading, 4)
         .padding(.trailing, 12)
-        .padding(.vertical, 6)
+        .padding(.vertical, sitting.kind == nil ? 6 : 3)
+    }
+
+    /// The gutter tag for a sitting no attention was on.
+    static func kindLabel(_ kind: SittingEntry.Kind) -> String {
+        switch kind {
+        case .capture: "Capture"
+        case .agent: "Agent"
+        }
     }
 
     /// The project chip (views.md rule 3): its icon, else its colour as a dot, then its name — and the

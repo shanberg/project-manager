@@ -453,4 +453,43 @@ final class SittingListTests: XCTestCase {
         XCTAssertEqual(item.sessions[1].lede, "Afternoon")
         XCTAssertNil(item.sessions[2].session, "The time in no session comes last")
     }
+
+    // MARK: Captures and agent writes (docs/sessions-and-time.md A4, H2)
+
+    private func write(_ at: Date, source: String, session: String = "2026-09-18",
+                       project: String = "W-1 Redesign") -> JournalEntry {
+        JournalEntry(id: "\(at)", at: DoneLog.timestamp(at), source: source, action: "task.add",
+                     project: project, notesPath: nil, summary: "", revisionBefore: nil, revisionAfter: nil,
+                     changed: [ApiChange(kind: .added, ref: TaskRefInput(session: session, line: 0))],
+                     undoable: true)
+    }
+
+    /// With attention on record that day, a sitting no span lands in is a capture, or an agent's when
+    /// only `mcp` wrote to it. One with attention is an ordinary sitting.
+    func testASittingNoAttentionWasOnIsACaptureOrAnAgents() throws {
+        let day = try list(twoSittings, in: range(18))
+        let morning = try XCTUnwrap(day.sittings.firstIndex { $0.startTime == "9:10 AM" })
+        let afternoon = try XCTUnwrap(day.sittings.firstIndex { $0.startTime == "2:15 PM" })
+        let spans = [span(moment(18, 9, 10), moment(18, 10, 45))]
+        let timed = withDurations(day, spans: spans)
+
+        let captured = markingKinds(timed, spans: spans, journal: [write(moment(18, 14, 16), source: "app")])
+        XCTAssertNil(captured.sittings[morning].kind, "The morning had your attention")
+        XCTAssertEqual(captured.sittings[afternoon].kind, .capture)
+
+        let agents = markingKinds(timed, spans: spans, journal: [write(moment(18, 14, 16), source: "mcp"),
+                                                                 write(moment(18, 14, 30), source: "mcp")])
+        XCTAssertEqual(agents.sittings[afternoon].kind, .agent)
+
+        let mixed = markingKinds(timed, spans: spans, journal: [write(moment(18, 14, 16), source: "mcp"),
+                                                                write(moment(18, 14, 20), source: "app")])
+        XCTAssertEqual(mixed.sittings[afternoon].kind, .capture, "One write of yours makes it yours")
+    }
+
+    /// A day the attention log recorded nothing for says nothing about who was there.
+    func testNoAttentionOnRecordMarksNothing() throws {
+        let day = try list(twoSittings, in: range(18))
+        let marked = markingKinds(day, spans: [], journal: [write(moment(18, 14, 16), source: "mcp")])
+        XCTAssertTrue(marked.sittings.allSatisfy { $0.kind == nil })
+    }
 }

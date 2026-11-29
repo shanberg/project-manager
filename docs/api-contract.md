@@ -105,6 +105,10 @@ Where a card *sits*, how big it is and what is tiled stay the app's — they are
 - A `docs` that can't be written gets a text card, as before.
 - `journal.undo` restores the canvas and leaves the document.
 
+`session.list` (1.27.0) — what kind of session, see [sessions-and-time.md](sessions-and-time.md):
+
+- With `time: true`, a sitting no attention was on carries `kind`: `agent` when every write to it came from `mcp`, `capture` otherwise. Only on a day the attention log recorded anything; absent for an ordinary sitting.
+
 `session.list` (1.26.0) — a session's end, see [sessions-and-time.md](sessions-and-time.md):
 
 - Each sitting gains `endedAt`, ISO 8601 in UTC: its last sign of life. The latest task finished, dropped or picked up in it; with `time: true`, also the end of the last attention span it owns, whichever is later.

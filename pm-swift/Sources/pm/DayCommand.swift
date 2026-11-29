@@ -110,6 +110,8 @@ func dayText(_ list: SittingList, range: DoneRange, now: Date = Date(),
             var title = sitting.projectName
             if !sitting.name.isEmpty { title += " · \(sitting.name)" }
             if sitting.isCurrent { title += "  (now)" }
+            // A write no attention was on (docs/sessions-and-time.md A4, H2).
+            if let kind = sitting.kind { title += kind == .agent ? "  (agent)" : "  (capture)" }
             out.append((time.count < gutter.count ? time.padding(toLength: gutter.count, withPad: " ", startingAt: 0)
                                                   : time + "  ") + title)
             if !sitting.prose.isEmpty {

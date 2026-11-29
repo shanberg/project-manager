@@ -72,7 +72,7 @@ private let revision = ApiField("revision", .string,
 
 /// The contract version. Clients assert a minimum against this and say "update pm" in one place,
 /// rather than each discovering an older binary by having a call fail oddly.
-public let apiContractVersion = "1.26.0"
+public let apiContractVersion = "1.27.0"
 
 private let project = ApiField("project", .string, required: true,
                                "Project name or unambiguous prefix.")
@@ -353,7 +353,7 @@ public enum ApiRegistry {
                                ApiField("until", .string, "Last day to include, YYYY-MM-DD. Overrides the period's end."),
                                ApiField("projects", .stringList,
                                         "Only these projects, by name, prefix or [[link]]. A master brings its members. Default every project."),
-                               ApiField("time", .boolean, "Also say how long each sitting ran, from the attention log, and let its attention move endedAt later. Default false.")]),
+                               ApiField("time", .boolean, "Also say how long each sitting ran, from the attention log, let its attention move endedAt later, and mark a sitting no attention was on as kind capture or agent. Default false.")]),
         ApiActionSpec(name: "task.due", tier: .query,
                       summary: "Open tasks due by a date, across projects, soonest first and overdue first of all. A line is listed when it says a date itself, not when it inherits one.",
                       fields: [ApiField("until", .string,
