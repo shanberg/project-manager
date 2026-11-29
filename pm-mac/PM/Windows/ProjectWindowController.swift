@@ -454,7 +454,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSMen
     /// Make the project's board if it hasn't got one, without going to it — what a notes tab needs,
     /// since its notes are a card on that board (docs/canvas-workspaces.md §7d).
     ///
-    /// **Quiet on both outcomes**, which is what separates it from `openProjectCanvas` below. That one
+    /// **Quiet on both outcomes**, which is what separated it from the old `openProjectCanvas`. That one
     /// is a thing you asked for, so it says so when it cannot be done; this is the app making a file on
     /// its own behalf to answer a question you asked in other words, and the honest response to failing
     /// at it is to show you your notes the old way rather than to put up a box about a file you never
@@ -515,42 +515,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSMen
         WindowManager.shared.open(canvas: canvas) { $0.showTab(tab) }
     }
 
-    func openProjectCanvas() {
-        store.openableCanvasPath { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .success:
-                setRenderer(.canvas)
-            case .failure(let error):
-                let alert = NSAlert()
-                alert.messageText = "Couldn't make a canvas for this project."
-                alert.informativeText = (error as? LocalizedError)?.errorDescription
-                    ?? String(describing: error)
-                alert.alertStyle = .warning
-                alert.runModal()
-            }
-        }
-    }
-
     // MARK: Rendering the project as a board
-
-    /// View ▸ Show Canvas — render this window's project as its board rather than as its task list.
-    ///
-    /// A different thing from File ▸ Open Project Canvas in New Window, which is the same view in a
-    /// second window; this is the window you are in, looking another way. Both can be up at once, on
-    /// one document: the store is shared per file (see `CanvasStoreRegistry`), so two windows on a
-    /// board are two views of it with one undo stack rather than two copies racing each other to save.
-    ///
-    /// Ticked only on the canvas tab itself. From a workspace or a frame it goes to the canvas, which is
-    /// the one way out of a workspace the menus offer.
-    @objc func toggleCanvasRenderer(_ sender: Any?) {
-        // A window with the sidebar frame (a space's, or a project's) has no Board row to click any
-        // more, so this is the way to its board: what that row did. Again, on the board, a project
-        // goes back to its notes as it always has; a space has nowhere else to go.
-        if let frame = split.spaceFrame, !frame.boardShowing { return frame.showBoard() }
-        if split.spaceFrame != nil, store.projectName == nil { return }
-        setRenderer(split.tabs.selected.view.isCanvas ? .tasks : .canvas)
-    }
 
     /// View ▸ Filter Sidebar, ⌥⌘F: the sidebar's filter field (docs/spaces.md § Filtering the sidebar).
     @objc func filterSidebar(_ sender: Any?) {
@@ -861,13 +826,6 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSMen
             item.state = canvasPane?.isFocusedOnCard == true ? .on : .off
             return canvasPane != nil
         case #selector(newTask(_:)), #selector(newSession(_:)), #selector(startNewSession(_:)):
-            return store.projectName != nil
-        case #selector(toggleCanvasRenderer(_:)):
-            if let frame = split.spaceFrame {
-                item.state = frame.boardShowing ? .on : .off
-                return true
-            }
-            item.state = split.tabs.selected.view.isCanvas ? .on : .off
             return store.projectName != nil
         case #selector(filterSidebar(_:)):
             return split.spaceFrame != nil

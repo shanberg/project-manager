@@ -6,7 +6,7 @@
 
 import type { JsonValue, TaskRef } from "./pm-api";
 
-export const API_CONTRACT_VERSION = "1.25.0";
+export const API_CONTRACT_VERSION = "1.26.0";
 
 /** Reveal the project's folder in Finder. */
 export interface AppOpenInFinderInput {
@@ -210,7 +210,7 @@ export interface SessionDeleteInput {
   sessionOrdinal?: number;
 }
 
-/** The sittings in a period, across projects, in the order the day went: each with its prose, the tasks written and picked up in it, and what was finished or dropped while it was going on. Completions that fell in no sitting are listed apart, as elsewhere. */
+/** The sittings in a period, across projects, in the order the day went: each with its prose, the tasks written and picked up in it, what was finished or dropped while it was going on, and when it ended (endedAt, its last sign of life). Completions that fell in no sitting are listed apart, as elsewhere. */
 export interface SessionListInput {
   /** Which span. Default today. */
   period?: "today" | "yesterday" | "week";
@@ -218,7 +218,7 @@ export interface SessionListInput {
   projects?: string[];
   /** First day to include, YYYY-MM-DD. Overrides the period's start. */
   since?: string;
-  /** Also say how long each sitting ran, from the attention log. Default false. */
+  /** Also say how long each sitting ran, from the attention log, and let its attention move endedAt later. Default false. */
   time?: boolean;
   /** Last day to include, YYYY-MM-DD. Overrides the period's end. */
   until?: string;

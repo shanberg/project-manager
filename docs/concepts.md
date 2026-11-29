@@ -186,7 +186,7 @@ Also called a *sitting* in the app. ([sessions.md](sessions.md), [tile-sessions.
   - Board search matches what doc cards say.
   - The sidebar's filter (⌥⌘F) matches the same, and is the way to find a card: the board is no longer a sidebar row, only Go ▸ Canvas (2026-11-28; [spaces.md](spaces.md) § Filtering the sidebar).
   - Text cards remain for view cards (`pmView`) and when `docs/` can't be written.
-- Lenses: Board, List, Grid (⌥⌘1–3), remembered per canvas on this Mac. Sorted by reading order, file, name or kind.
+- Lenses (List, Grid, ⌥⌘1–3), picking on the board (⌥B), the peek, the crossing's pose and Tidy Up were removed 2026-11-29. The sidebar and its filter are the list now.
 - View cards: a text card with `pmView` — `day`, `waiting`, `search`, `leftovers`, `coming-up`, `projects`, `time` — plus `pmProjects`, `pmPeriod`, `pmQuery`, `pmLayout`. What a view shows is never written to the file. ([views.md](views.md))
 - Project card presets (`pmShows`): everything, current, tasks, brief, sitting.
 - Inbox frame: marked `pmRole: "inbox"`. Cards added without a place go here (`card.add`, Services).
@@ -197,7 +197,7 @@ Also called a *sitting* in the app. ([sessions.md](sessions.md), [tile-sessions.
 
 ([canvas-workspaces.md](canvas-workspaces.md))
 
-- A layout never turns into the board under you (2026-11-29): no ⌥B or Pick Cards on Canvas, ⌘− means the card or nothing, ⌘W past the last tile closes the tab or window, and every crossing between a layout and the board is a cut. Go ▸ Canvas is the one way to the board.
+- A layout never turns into the board under you (2026-11-29): no ⌥B or Pick Cards on Canvas, ⌘− means the card or nothing, ⌘W past the last tile closes the tab or window, and every crossing between a layout and the board is a cut. Since PR 2 there is no way to the board at all: Go ▸ Canvas, Canvas in New Window, Open Canvas File… and the Board row are gone, every project window has the sidebar frame (`PMProjectFrameOff` is retired), a project with nothing up shows its notes, and a space with nothing up shows Nothing Open.
 
 "Workspace" in code and in these docs; **Layout** on screen. See § Menu words.
 

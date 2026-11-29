@@ -200,18 +200,12 @@ final class CanvasBoardView: NSView {
     /// tiling once per card per frame (`CanvasTiling.frames`, ~5% of a resize sweep, 2026-11-27).
     var tileLayoutMemo: (session: CanvasTileSession, layout: CanvasLayout)?
 
-    /// Whether the tiling up is only a pose: the canvas wearing the tiles of the layout it is taking
-    /// over from, for the moment before it leaves them (`poseAsTiling`). Nothing is tiled as far as
-    /// anyone reading the board for *what is open* should know. Cleared when the tiling goes.
-    var isPosedAsTiling = false
-
     /// The tiled view that is up, if one is. See `CanvasBoardView+Tiling`.
     var tiling: CanvasTileSession? {
         didSet {
             // Only the crossings, not every set. Dragging the master divider assigns this at the rate
             // the mouse reports, and none of those frames change whether a tiling is up.
             guard (oldValue == nil) != (tiling == nil) else { return }
-            if tiling == nil { isPosedAsTiling = false }
             scrollView?.canvasScroll?.showsScrollers(!isTiled)
             watchTileClicks(isTiled)
             // Every card changes vocabulary at once, and it does it over a third of a second rather
@@ -286,13 +280,6 @@ final class CanvasBoardView: NSView {
         tileHandleView.needsDisplay = true
         tileGripView.alphaValue = tiledness
     }
-
-    /// Pose the crossing without animating it — see `CanvasFade.hold` and `arrive(from:)`.
-    func holdTiledness(_ value: Double) { tiledFade.hold(value) }
-
-    /// Cross to tiles or back to the board without the tiling itself going anywhere — the board as the
-    /// picker, which is a workspace drawn as a board. See `beginPicking`.
-    func showTiledness(_ shown: Bool) { tiledFade.set(shown) }
 
     /// The watch that hands the keyboard to the tile you click into. Only while one is up — see
     /// `watchTileClicks`.
@@ -470,31 +457,6 @@ final class CanvasBoardView: NSView {
     /// note, file or link's (`markTileDrop`) — for the drag leaving to take down, and for the mark to
     /// carry its own words, since nothing is drawn under the pointer to say them.
     var tileDropMarked = false
-    /// Whether the workspace is zoomed out to the board so you can pick its cards (⌥B). The tiling is
-    /// still up — nothing about the workspace is set aside — and only what is drawn, and what a click
-    /// means, changes. See `beginPicking` and `showsTiles`.
-    var isPicking = false {
-        didSet { if isPicking != oldValue { cardsChangedShape() } }
-    }
-    /// The card Space brought close while picking, and where the board was looking before it did, so
-    /// that putting it back is exact. See `beginPeek`.
-    var peeking: (card: String, zoom: CGFloat, centre: CanvasPoint)?
-
-    /// The board a peek will return to, in canvas coordinates — the window as it will be at the zoom and
-    /// centre `peeking` recorded. Nil when there is no peek to come back from.
-    ///
-    /// Measured from the region the board can see *now*, whatever zoom that is, so it answers the same
-    /// rectangle whether it is asked mid-flight — where a transform flight has already jumped the
-    /// visible rect to the peek's own zoom — or after the peek has landed. See `buildNodeViews`.
-    private var peekOrigin: CanvasRect? {
-        guard let peeking else { return nil }
-        let visible = canvasRect(visibleRect)
-        let ratio = liveScale / max(0.0001, Double(peeking.zoom))
-        let width = visible.width * ratio
-        let height = visible.height * ratio
-        return CanvasRect(x: peeking.centre.x - width / 2, y: peeking.centre.y - height / 2,
-                          width: width, height: height)
-    }
     /// Where the pointer is while a tile is dragged, which is where its proxy is drawn. See
     /// `CanvasOverlayView.drawCarried`.
     var dragPoint: CanvasPoint?
@@ -897,16 +859,6 @@ final class CanvasBoardView: NSView {
         if let travelling = scrollView?.canvasScroll?.travelling {
             keep = keep.union(travelling)
         }
-        // **A peek is an excursion with a return ticket.** At the zoom a peek arrives at, the keep-alive
-        // region is about one card wide, so every other card on the board was torn down for the two
-        // seconds you spent reading this one and built again on the way out — and a web card rebuilt is
-        // a renderer started. Measured: three of them, 110-180ms in the settle after a peek out, which
-        // was the largest thing left in that journey once the zoom went to the compositor. The board
-        // knows exactly where it is going back to (`peeking`), so it keeps that region as well.
-        if let peekOrigin {
-            keep = keep.union(peekOrigin)
-        }
-
         // Which cards should have a view at all — see `CanvasVisibleCards`, which is where the reason a
         // workspace keeps the cards it is hiding is written out, and the reason it stops keeping one
         // that has been deleted.
@@ -1040,10 +992,7 @@ final class CanvasBoardView: NSView {
     /// else takes `Motion.settle` over 0.3s, the curve a card landing in a slot uses.
     func setLayout(_ next: CanvasLayout, animated: Bool,
                    seconds: Double = 0.3, timing: CAMediaTimingFunction = Motion.settle) {
-        // **While picking, the board is what is shown**, whatever the tiling would lay out. Every change
-        // to the workspace a click makes there comes through here with the tiles' layout, and taking it
-        // would fly the cards back into tiles in the middle of choosing them.
-        let shown = isPicking ? CanvasLayout.document : next
+        let shown = next
         guard shown != layout else { return }
         // Whoever is out of the picture at either end of this change is out of it at both, as far as the
         // fade is concerned: going in they are the cards the workspace does not show, and coming out

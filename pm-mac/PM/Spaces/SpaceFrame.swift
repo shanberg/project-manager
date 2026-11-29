@@ -93,7 +93,11 @@ final class SpaceFrame {
     private(set) var pinned = Group()
     private(set) var today = Group()
     private(set) var workspaces: [Workspace] = []
-    private(set) var boardShowing = false
+    /// Nothing on screen: no tiling, no layout and not the notes. A space then shows its empty screen
+    /// (`SpaceNothingOpen`); a project goes back to its notes. The board under them is never shown
+    /// (2026-11-29).
+    private(set) var nothingOpen = false
+    @ObservationIgnored private var notesQueued = false
     private(set) var frontHost: String?
     private(set) var cardCount = 0
     private(set) var spaceTitle = ""
@@ -164,10 +168,7 @@ final class SpaceFrame {
         defer { if filterResult != nil { refilter() } }
         let document = store.document
         let board = self.board
-        // A canvas posing in the tiles of the layout it takes over from (`poseAsTiling`) isn't tiled:
-        // read as a tiling with no name, it would unlight Board and light that layout's cards for the
-        // frames before it leaves them.
-        let tiledNow = board?.isTiled == true && board?.isPosedAsTiling != true
+        let tiledNow = board?.isTiled == true
         let tiled = tiledNow ? Set(board?.tiling?.ids ?? []) : []
         let front = (tiledNow ? board?.focusedTile : nil) ?? (tiled.count == 1 ? tiled.first : nil)
         if let front, recentFronts.first != front {
@@ -303,7 +304,21 @@ final class SpaceFrame {
             autoPinQueued = true
             DispatchQueue.main.async { [weak self] in self?.autoPin(sharing, before: before, now: held) }
         }
-        boardShowing = !tiledNow && current == nil && !notesShowing
+        let nothing = !tiledNow && current == nil && !notesShowing
+        nothingOpen = nothing && isSpace
+        split?.showNothingOpen(nothingOpen, frame: self)
+        if nothing, !isSpace, !notesQueued {
+            // A turn later, and only if it still holds: a card being shown goes through a frame with
+            // nothing tiled on its way in (`show` → `alone`).
+            notesQueued = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                notesQueued = false
+                guard board?.isTiled != true, !notesShowing,
+                      split?.tabs.selected.view.workspaceName == nil else { return }
+                showNotes()
+            }
+        }
         // The page the focused tile is on now, not the address the card was saved with.
         let frontURL: URL? = front.flatMap { id in
             if let live = (board?.nodeViews[id] as? CanvasLinkNodeView)?.liveURL { return live }
@@ -611,7 +626,7 @@ final class SpaceFrame {
             || !CanvasWorkspaces.names(holdingAnyOf: [id], of: canvas).isEmpty
         guard inLayout else { return show(id) }
         // From a layout's own tab, leave for the board's tab; from the board, `alone` does the rest.
-        if board.workspaceName != nil || split.canvasPane?.focus != .whole { split.goToCanvas(crossing: false) }
+        if board.workspaceName != nil || split.canvasPane?.focus != .whole { split.goToCanvas() }
         guard let canvasBoard = self.board else { return }
         alone(id, on: canvasBoard)
         refresh()
@@ -648,7 +663,7 @@ final class SpaceFrame {
         // Anywhere else replaces the tile you're in. In a named workspace, that's leaving it for the
         // card on its own, on the board's own tab.
         if board.workspaceName != nil || split.canvasPane?.focus != .whole {
-            split.goToCanvas(crossing: false)
+            split.goToCanvas()
             guard let canvasBoard = self.board else { return }
             alone(id, on: canvasBoard)
             return refresh()
@@ -690,13 +705,6 @@ final class SpaceFrame {
               let plan = board.plannedTiling(for: picked) else { return }
         picked = []
         _ = split.tileAsWorkspace(plan)
-        refresh()
-    }
-
-    func showBoard() {
-        guard let split else { return }
-        split.goToCanvas()
-        if let board, board.isTiled { board.leaveTiling(animated: true) }
         refresh()
     }
 
@@ -1344,6 +1352,45 @@ final class SpaceFrame {
         }
     }
 
+    // MARK: Folders
+
+    /// Move to Folder ▸: cards to the end of a folder, as a drop on its last slot would put them. With
+    /// the board gone, the sidebar's folders are how cards are grouped (2026-11-29).
+    func moveToFolder(_ ids: [String], _ folder: String) {
+        let inPinned = pinned.folders.contains { $0.id == folder }
+        guard inPinned || today.folders.contains(where: { $0.id == folder }) else { return }
+        let list: SpaceCardMarks.List = inPinned ? .pinned(folder: folder) : .today(folder: folder)
+        let members = members(of: list)
+        let moving = ids.filter { !members.contains($0) && store.document.node(id: $0) != nil }
+        guard !moving.isEmpty else { return }
+        picked = []
+        store.change(moving.count > 1 ? "Move \(moving.count) Cards to Folder" : "Move Card to Folder") { doc in
+            SpaceCardMarks.move(moving, to: list, at: members.count, members: members, in: &doc)
+        }
+        // Into Today / Cards is out of the layouts, as a drop there is: an unpinned card has one home.
+        if case .today = list {
+            let layouts = Set(moving.flatMap { id in layoutCardsNow.filter { $0.cards.contains(id) }.map(\.name) })
+            for name in layouts { removeFromLayout(moving, name) }
+        }
+        closedFolders.remove(folder)
+        refresh()
+    }
+
+    /// New Folder from these cards: a folder made and the cards moved into it, as one ⌘Z, its name
+    /// up for typing.
+    func newFolder(with ids: [String]) {
+        let folder = CanvasNode(content: .group(label: "New Folder", background: nil, backgroundStyle: nil),
+                                frame: newCardFrame(width: 600, height: 400))
+        let undo = store.undoManager
+        undo.beginUndoGrouping()
+        store.change("New Folder") { $0.nodes.append(folder) }
+        refresh()
+        moveToFolder(ids, folder.id)
+        undo.endUndoGrouping()
+        undo.setActionName("New Folder")
+        renamingFolder = folder.id
+    }
+
     /// Files from Finder (or any app) let go in the sidebar: a file card each, in the list at `spot`'s
     /// slot in the order dropped, or into the workspace a row was dropped on; the last one shown. Files
     /// outside the vault ask Copy In / Point At It first, as a drop on the board does. One undo step.
@@ -1829,12 +1876,6 @@ struct SpaceFrameSidebar: View {
                     if !frame.isSpace {
                         SpaceSidebarRow(title: "Notes", symbol: "doc.text", on: frame.notesShowing) { frame.showNotes() }
                     }
-                    // The board isn't a way in any more (Go ▸ Canvas, ⌥⌘C, is): its row is here only
-                    // while it's on screen, to say where you are.
-                    if frame.boardShowing {
-                        SpaceSidebarRow(title: "Board", symbol: "rectangle.on.rectangle.angled",
-                                        trailing: "\(frame.cardCount)", on: true, dim: true) { frame.showBoard() }
-                    }
                     ForEach(Array(frame.workspaces.enumerated()), id: \.element.id) { index, workspace in
                         // A layout and its cards, spaced as the list is, so the cards can unfold as one.
                         VStack(alignment: .leading, spacing: 2) {
@@ -1901,12 +1942,12 @@ struct SpaceFrameSidebar: View {
         // the gap, so the rows sit as far from the tiles as from the window's edge. The board has no
         // gutter, and the floating sidebar is over the content, so both keep it even.
         .padding(.leading, 10)
-        .padding(.trailing, inPeek || frame.boardShowing ? 10 : 4)
+        .padding(.trailing, inPeek ? 10 : 4)
         .padding(.top, 42)
         .padding(.bottom, 10)
         .frame(maxHeight: .infinity, alignment: .top)
         .background { WindowDragArea() }
-        .background { SpaceWash(color: frame.washColor, tiled: !frame.boardShowing).ignoresSafeArea() }
+        .background { SpaceWash(color: frame.washColor, tiled: true).ignoresSafeArea() }
         // Esc lets go of picked rows; a sideways two-finger swipe over the sidebar goes to the next
         // or previous space, as Arc's.
         .background {
@@ -2491,6 +2532,7 @@ struct SpaceFrameSidebar: View {
             Button(frame.isSpace ? "Move to Today" : "Move to Cards") { frame.moveToList([row.id]) }
         }
         Button("Open Beside") { frame.tileBeside(row.id) }
+        folderMenu([row.id], title: "Move to Folder")
         Divider()
         Button("Rename\u{2026}") { renamingCard = row.id }
         if row.renamed {
@@ -2521,6 +2563,19 @@ struct SpaceFrameSidebar: View {
         }
     }
 
+    /// Move to Folder ▸: every folder in the sidebar, then New Folder.
+    @ViewBuilder
+    private func folderMenu(_ ids: [String], title: String) -> some View {
+        let folders = frame.pinned.folders + frame.today.folders
+        Menu(title) {
+            ForEach(folders) { folder in
+                Button(folder.label) { frame.moveToFolder(ids, folder.id) }
+            }
+            if !folders.isEmpty { Divider() }
+            Button("New Folder") { frame.newFolder(with: ids) }
+        }
+    }
+
     @ViewBuilder
     private func bulkMenu(_ targets: [SpaceFrame.Row]) -> some View {
         let ids = targets.map(\.id)
@@ -2531,6 +2586,7 @@ struct SpaceFrameSidebar: View {
             frame.setFavorite(ids, !allFavourite)
         }
         Button("New Layout from \(n) Cards") { frame.tileAsLayout(ids) }
+        folderMenu(ids, title: "Move \(n) to Folder")
         Divider()
         if targets.contains(where: { $0.host != nil }) {
             Button("Copy \(targets.filter { $0.host != nil }.count) Addresses") { frame.copyAddresses(ids) }
@@ -2708,6 +2764,37 @@ struct ProjectFrameFoot: View {
             }
         }
         .padding(.horizontal, 8)
+    }
+}
+
+/// A space with nothing open: what to do next, on the tiles' ground, and the window's to drag.
+///
+/// In place of the board, which is what used to show here (2026-11-29). Covers the content pane and takes
+/// its clicks, so nothing on the board under it can be reached.
+struct SpaceNothingOpen: View {
+    let frame: SpaceFrame
+
+    var body: some View {
+        ZStack {
+            SpaceWash(color: frame.washColor, tiled: true)
+            WindowDragArea()
+            VStack(spacing: 10) {
+                Image(systemName: "square.dashed")
+                    .font(.system(size: 34, weight: .light))
+                    .foregroundStyle(.tertiary)
+                Text("Nothing Open")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text("Choose a card in the sidebar, or press ⌘T to open a page.")
+                    .font(.callout)
+                    .foregroundStyle(.tertiary)
+                Button("Open a Page…") { frame.askForAddress() }
+                    .controlSize(.large)
+                    .padding(.top, 6)
+            }
+            .padding(24)
+        }
+        .ignoresSafeArea()
     }
 }
 

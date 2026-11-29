@@ -133,8 +133,6 @@ enum MainMenu {
         let recents = NSMenu(title: "Open Recent")
         menu.addItem(withTitle: "Open Recent", action: nil, keyEquivalent: "").submenu = recents
         recents.delegate = target.recentProjectsMenuDelegate
-        add(menu, "Open Canvas File…", #selector(AppDelegate.openCanvas), target: target, key: "o",
-            modifiers: [.command, .shift])
         menu.addItem(.separator())
 
         // ⌘W is the tab you are in, and the window once that was the last one — see
@@ -304,28 +302,6 @@ enum MainMenu {
         add(menu, "Show Project Codes", #selector(AppDelegate.toggleProjectCodes), target: target, key: "")
         menu.addItem(.separator())
 
-        // How the canvas is drawn (docs/items.md D5). ⌥⌘1…3: the Finder spends ⌘1…4 on the same
-        // question, and here ⌘1…9 are Go's tabs. Answered by the pane showing the canvas, so the tick
-        // is that canvas's lens.
-        menu.addItem(.sectionHeader(title: "Show Canvas As"))
-        for lens in CanvasPresentation.allCases {
-            let entry = menu.addItem(withTitle: lens.name,
-                                     action: #selector(CanvasPaneController.showCanvasAs(_:)),
-                                     keyEquivalent: lens.keyEquivalent)
-            entry.keyEquivalentModifierMask = [.command, .option]
-            entry.representedObject = lens
-        }
-        // The order a list or grid reads in (docs/items.md D4); dim while the canvas is freeform.
-        let sorts = NSMenu(title: "Sort By")
-        menu.addItem(withTitle: "Sort By", action: nil, keyEquivalent: "").submenu = sorts
-        for order in CanvasItemSort.allCases {
-            let entry = sorts.addItem(withTitle: order.title,
-                                      action: #selector(CanvasPaneController.sortCanvasBy(_:)),
-                                      keyEquivalent: "")
-            entry.representedObject = order
-        }
-        menu.addItem(.separator())
-
         // Answered only by a canvas. ⌘= as well as ⌘+ because the plus is a shifted equals on most
         // layouts and AppKit matches the literal character. ⇧1 and ⇧2 are the board's own keys for
         // the two fits — see `CanvasBoardKeys.fit`.
@@ -372,12 +348,8 @@ enum MainMenu {
         focused.representedObject = PMCommand.openWindow.rawValue
         menu.addItem(.separator())
 
-        // The canvas tab, and the way out of a workspace: ⌥⌘C from anywhere else goes to it, and from
-        // the canvas back to the notes. ⇧ swaps in a window of its own.
-        add(menu, "Canvas", #selector(ProjectWindowController.toggleCanvasRenderer(_:)),
-            target: nil, key: "c", modifiers: [.command, .option])
-        add(menu, "Canvas in New Window", #selector(AppDelegate.projectCanvas), target: target,
-            key: "c", modifiers: [.command, .shift]).isAlternate = true
+        // No Canvas item (2026-11-29): the board is no longer a place you go. Cards are tabs in the
+        // sidebar, and layouts are how several are up at once.
         // ⌘1…⌘9, which every browser on this Mac spends on exactly this; ⌘9 is the last tab however
         // long the row is. See `ProjectWindowController.selectProjectTabByIndex`.
         for index in 0..<9 {
@@ -430,9 +402,6 @@ enum MainMenu {
         let actions = menu.addItem(withTitle: "Card Actions",
                                    action: #selector(CanvasBoardView.showCardActions(_:)), keyEquivalent: "\r")
         actions.keyEquivalentModifierMask = [.control]
-        // Figma's Tidy Up key.
-        let tidy = menu.addItem(withTitle: "Tidy Up", action: Selector(("tidyUp:")), keyEquivalent: "t")
-        tidy.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(withTitle: "Size", action: nil, keyEquivalent: "").submenu = CanvasBoardView.sizeMenu()
         // The canvas's one mode, as a checkmark. ⇧⌘E kept from when it was Edit Mode.
         let connect = menu.addItem(withTitle: "Connect Cards",
@@ -699,7 +668,7 @@ final class CanvasNewCardMenu: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let board = NSApp.target(forAction: #selector(CanvasBoardView.tidyUp(_:)), to: nil, from: nil)
+        let board = NSApp.target(forAction: #selector(CanvasBoardView.showCardActions(_:)), to: nil, from: nil)
             as? CanvasBoardView
         board?.fillNewCardMenu(menu)
         // The menu bar can't leave the item out the way a contextual menu does, so it says why.

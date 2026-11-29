@@ -113,10 +113,6 @@ enum CanvasIncomingLinks {
                 Log.write("incoming link: no board to put it on")
                 return
             }
-            // A link is a request to see the page, and List and Grid show no page. On the board the
-            // card is placed and stepped into; in a lens it went into a frame on a board hidden
-            // behind the list.
-            if pane.presentation != .board { pane.presentation = .board }
             then(pane.board)
         }
     }

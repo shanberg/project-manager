@@ -18,13 +18,10 @@ extension CanvasBoardView {
 
     var isTiled: Bool { tiling != nil }
 
-    /// Whether the tiles are what is on screen: tiled, and not zoomed out to the board to pick cards.
-    ///
-    /// **Two questions, and they used to be one.** `isTiled` is about the workspace — the commands,
-    /// what a new card is added to, what is saved. This is about the screen — whether a card takes its
-    /// own clicks, whether the board scrolls and zooms, which rule the page budget runs by. Picking is
-    /// the one state where they differ: the workspace is up and the board is showing.
-    var showsTiles: Bool { isTiled && !isPicking }
+    /// Whether the tiles are what is on screen. The same as `isTiled` since picking on the board went
+    /// (2026-11-29); kept as its own word for the readers that ask about the screen rather than the
+    /// workspace.
+    var showsTiles: Bool { isTiled }
 
     // MARK: Entering and leaving
 
@@ -46,13 +43,9 @@ extension CanvasBoardView {
     /// `CanvasTiling.commandTitle`, which dims rather than guessing.
     @objc func tileSelection(_ sender: Any?) {
         if restoreMaximizedCard() { return }
-        guard tiling == nil else {
-            // **A change of tab, not a change to the board.** The tiles stay exactly as they are; the
-            // window shows its canvas. See `onGoToCanvas`. Picking is over either way — coming back to
-            // this tab is coming back to the workspace, not to a board half-way through choosing.
-            if isPicking { endPicking(animated: false) }
-            return onGoToCanvas()
-        }
+        // Inside a layout this used to show the canvas. It does nothing now (2026-11-29): the board is
+        // not a place a layout steps out to.
+        guard tiling == nil else { return }
         let ids = tileTargets
         guard !ids.isEmpty else { return NSSound.beep() }
         // **The tiling this is about to make is a workspace, so it wants a tab.** Offered to the window
@@ -204,7 +197,7 @@ extension CanvasBoardView {
     ///
     /// For a board entering its own workspace this is the centre it is already at, so nothing slides —
     /// the flight is only about the zoom. For one posing as a workspace it borrowed from another pane
-    /// (`poseAsTiling`) it is the centre that frames those tiles the way that pane had them, which is
+    /// it is the centre that frames those tiles the way that pane had them, which is
     /// the whole point of the pose.
     func flyToTiles(of session: CanvasTileSession, animated: Bool) {
         scrollView?.canvasScroll?.fly(to: 1, centre: tilesCentre(of: session), animated: animated)
@@ -218,7 +211,7 @@ extension CanvasBoardView {
     /// `tiling` then hid them, the window was 17pt larger than the tiles were laid out for, and the
     /// tiles sat 8.5pt further in on every side until a resize measured again. Worse, the clip growing
     /// under the new tiling ran `retileForWindowSize` at the zoom the board was leaving. Hiding them
-    /// first is what `endPicking` has always done; with overlay scrollers it changes nothing.
+    /// first; with overlay scrollers it changes nothing.
     ///
     /// The caller that ends up not tiling puts them back.
     func measureForNewTiling() -> CanvasRect {
@@ -242,68 +235,6 @@ extension CanvasBoardView {
     func cross(to zoom: CGFloat, centre: CanvasPoint, layout next: CanvasLayout, animated: Bool) {
         scrollView?.canvasScroll?.fly(to: zoom, centre: centre, animated: false)
         setLayout(next, animated: false)
-    }
-
-    // MARK: Arriving from the pane before this one
-
-    /// What this board looks like at the moment the window stops showing it, for the board that is
-    /// about to take its place. See `CanvasArrival`.
-    ///
-    /// **Nil when the window was not showing this board at all** — a lens up in front of it, most of
-    /// all (`CanvasPaneController.applyPresentation` hides the board). A hidden view's `visibleRect` is
-    /// empty, so the centre read from it is the board's own origin: 1600pt of `margin` up and left of
-    /// the nearest card. A workspace opened from the list posed there, tiled around it, and was left
-    /// with its window hanging off the board's top-left corner — tiles drawn where the board's frame
-    /// does not reach, so every click and scroll over the top of them fell through to the clip view.
-    var departure: CanvasArrival? {
-        guard !visibleRect.isEmpty else { return nil }
-        // A board picking cards looks like the canvas, so it is handed over as one: the pane taking over
-        // arrives at this zoom with nothing to pose as.
-        return CanvasArrival(zoom: Double(scrollView?.magnification ?? 1),
-                      centre: canvasPoint(NSPoint(x: visibleRect.midX, y: visibleRect.midY)),
-                      tiling: isPicking || maximizedCard != nil ? nil : tiling)
-    }
-
-    /// Stand exactly where the board before this one was standing, wearing the workspace it was wearing
-    /// — and do it in one frame, with nothing animated.
-    ///
-    /// **The pose, which is the whole trick.** Going from a workspace to the canvas is not one board
-    /// changing its mind, it is one *pane* being hidden and another shown (`ProjectContentPane.show`):
-    /// two boards, two sets of card views, on the same document. Nothing can fly across that seam. What
-    /// can happen is that the board arriving starts out identical to the one leaving — same zoom, same
-    /// centre, same tiles, same ground — so that the swap itself has nothing to show, and then leaves
-    /// the tiling in the ordinary way, which is a thing this board already knows how to animate.
-    ///
-    /// The restore point is overwritten with *this* board's own, because that is where leaving has to
-    /// put you: the tiles are borrowed, but the board underneath them is this pane's and it was already
-    /// looking somewhere.
-    func poseAsTiling(_ session: CanvasTileSession) {
-        var posed = session
-        posed.restoreZoom = Double(scrollView?.magnification ?? 1)
-        posed.restoreVisible = canvasRect(visibleRect)
-        // Before the tiling, so whatever `tiling`'s change wakes (the sidebar) already reads a pose.
-        isPosedAsTiling = true
-        tiling = posed
-        // Held rather than set: `tiling` starts the crossing fading *towards* tiles, and this board is
-        // to be found already there. See `CanvasFade.hold`.
-        holdTiledness(1)
-        setLayout(posed.layout, animated: false)
-        flyToTiles(of: posed, animated: false)
-    }
-
-    /// The same pose the other way round: the board as the canvas the pane before this one was showing.
-    ///
-    /// Leaving first, because a workspace pane that has been visited before is still tiled and has to
-    /// stop being, and because `leaveTiling` is where the tiles are let go of properly — the engaged
-    /// card stepped out of, the arrangement kept for next time.
-    func poseAsCanvas(zoom: Double, centre: CanvasPoint) {
-        // Kept across the leave: this pane's tab is still pinned to its workspace, and it is about to
-        // be tiled into it again a runloop turn from now.
-        let name = workspaceName
-        leaveTiling(animated: false)
-        workspaceName = name
-        holdTiledness(0)
-        scrollView?.canvasScroll?.fly(to: CGFloat(zoom), centre: centre, animated: false)
     }
 
     /// Put back the tiling a board was left in — see `CanvasViewState`.
@@ -481,9 +412,6 @@ extension CanvasBoardView {
         guard let session = tiling else { return }
         isChoosingPlacement = false
         dropMark = nil
-        // Picking ends with the workspace it was picking for, and must end first: while it is set every
-        // layout is the board's, and leaving is a layout.
-        isPicking = false
         let current = session
         // Step out of whatever tile you were typing in. Engagement is the tiled view's own doing — see
         // `tileClicked` — and leaving it holding would hand back a board with one card open in an
@@ -950,159 +878,6 @@ extension CanvasBoardView {
         menu.popUp(positioning: nil, at: NSPoint(x: place.midX, y: place.midY), in: self)
     }
 
-    // MARK: The board as the picker
-
-    /// ⌥B: zoom the workspace out to the board, to pick its cards where they sit
-    /// (docs/canvas-workspaces.md §7k).
-    ///
-    /// **The workspace stays up.** This is `leaveTiling`'s journey — the tiles fly home, the other cards
-    /// fade in, the ground lightens — with nothing left: the session, its name and its tab are all
-    /// where they were, and only what is drawn and what a click means change (`showsTiles`). So picking
-    /// costs nothing to come back from, and every card clicked in or out is an ordinary change to the
-    /// workspace, saved like any other.
-    ///
-    /// **The board is the thumbnails.** There is nothing to render for it: it is the board at the zoom
-    /// you would look at it anyway, and the pages on it freeze to their pictures as they do on any
-    /// board zoomed out that far.
-    func beginPicking() {
-        guard isTiled, !isPicking else { return }
-        restoreMaximizedTile(animated: false)
-        isChoosingPlacement = false
-        dropMark = nil
-        // Out of whatever you were typing in, as leaving does: a card open in an editor is a card that
-        // takes the click meant to pick it.
-        for id in tiling?.cards ?? [] { nodeViews[id]?.engage(false) }
-        isPicking = true
-        window?.makeFirstResponder(self)
-        showTiledness(false)
-        scrollView?.canvasScroll?.showsScrollers(true)
-        FrameMeter.measure("tiles → picking (\(nodeViews.count) views, \(pagesLive.count) live)", on: self)
-        if let cards = document.bounds,
-           let fit = scrollView?.canvasScroll?.fitting(cards.inset(by: 60)) {
-            cross(to: fit.zoom, centre: fit.centre, layout: .document, animated: true)
-        } else {
-            setLayout(.document, animated: true)
-        }
-        refreshTileHandles()
-        overlay.needsDisplay = true
-    }
-
-    /// Back into the workspace: the tiles fly in from wherever their cards are, as entering one does.
-    func endPicking(animated: Bool = true) {
-        guard isPicking, var session = tiling else { return }
-        isPicking = false
-        peeking = nil
-        scrollView?.canvasScroll?.showsScrollers(false)
-        // Laid out where they were, unless the window changed shape while the board was up — the one
-        // thing a resize could not reach while picking (`retileForWindowSize`).
-        let area = tileableRect(atZoom: 1)
-        if area.width != session.area.width || area.height != session.area.height {
-            session.area = area
-            tiling = session
-        }
-        showTiledness(true)
-        if animated {
-            FrameMeter.measure("picking → tiles (\(nodeViews.count) views, \(session.ids.count) tiles)",
-                               on: self)
-        }
-        cross(to: 1, centre: tilesCentre(of: session), layout: session.layout, animated: animated)
-        refreshTileHandles()
-        overlay.needsDisplay = true
-    }
-
-    func togglePicking() { isPicking ? endPicking() : beginPicking() }
-
-    /// A click on the board while picking.
-    ///
-    /// **A card not in the workspace goes in; one that is comes out.** It goes where the next card goes
-    /// (`nextPlacement`) — the place ⌥N chose, else beside the tile you were on — and is then the tile
-    /// the next one goes beside, so a run of clicks lays the cards out in the order you picked them.
-    ///
-    /// **A frame is its cards.** Clicking one puts in every card inside it that isn't in yet, in the
-    /// order they sit, or takes them all out when they all are — the same reading of a frame as
-    /// ⌘Return on one (`tileTargets`). Never the last card out: a workspace of nothing is not a state.
-    func pick(_ id: String) {
-        let undoFrom = beginTilingUndo()
-        defer { endTilingUndo("Change Layout", from: undoFrom) }
-        guard let session = tiling, let node = document.node(id: id) else { return }
-        var ids = [id]
-        if node.isGroup {
-            let inside = canvasCardsInside(node.frame, of: document)
-            ids = CanvasTiling.order(document.nodes.filter { inside.contains($0.id) }
-                                        .map { (id: $0.id, frame: $0.frame) })
-        }
-        switch session.pick(ids) {
-        case .add(let new):
-            addToTiling(new)
-            if let last = new.last { selection = [last] }
-        case .remove(let gone):
-            for card in gone { removeFromTiling(card) }
-        case .refuse:
-            NSSound.beep()
-        }
-        overlay.needsDisplay = true
-    }
-
-    /// Space on a card while picking: **a peek, which is a zoom** (§7k). The board flies onto the card
-    /// at a size you can read (`CanvasTiling.peek`), and Space or Escape flies it back to the board you
-    /// were choosing from.
-    ///
-    /// **The card itself, not a copy of it.** Drawing a second one over the board would mean a second
-    /// view, and a web card given a new parent view is a page torn down and loaded again. Brought close
-    /// instead, it is the page it was already running, woken by the page budget like any card you zoom
-    /// into — so a peek loads nothing that zooming in by hand would not.
-    ///
-    /// Not a frame: a frame is its cards, and there is nothing in one to read.
-    ///
-    /// **The zoom travels on the compositor** — `byTransform: true`, which hands the flight to
-    /// `CanvasScrollView.flyByTransform` instead of rescaling every layer on every frame. A peek is the
-    /// one crossing where that is safe to ship: what makes the transform unshippable on the others is
-    /// that a board scaled as one image says nothing about which card went where, and here no card is
-    /// going anywhere. See `CanvasScrollView.flyByTransform`.
-    func beginPeek(_ id: String) {
-        guard isPicking, peeking == nil, let node = document.node(id: id), !node.isGroup,
-              let scroll = scrollView?.canvasScroll else { return NSSound.beep() }
-        let covered = scrollView?.safeAreaInsets ?? NSEdgeInsets()
-        let window = scroll.contentView.frame.size
-        let view = CanvasTiling.peek(at: layout.frame(of: node),
-                                     in: (width: Double(window.width), height: Double(window.height)),
-                                     margins: .init(leading: Double(covered.left),
-                                                    trailing: Double(covered.right),
-                                                    top: Self.headerClearance))
-        peeking = (id, scroll.magnification, canvasPoint(NSPoint(x: visibleRect.midX, y: visibleRect.midY)))
-        // A zoom flight with a page at the end of it — the card wakes as it arrives, on the budget's
-        // settling pass, which is inside the meter's window.
-        FrameMeter.measure("peek in (\(nodeViews.count) views, \(pagesLive.count) live)", on: self)
-        scroll.fly(to: CGFloat(view.zoom), centre: view.centre, animated: true, byTransform: true)
-        overlay.needsDisplay = true
-    }
-
-    /// Back from a peek to the board exactly as it was — on the compositor too, see `beginPeek`.
-    func endPeek() {
-        guard let peek = peeking else { return }
-        peeking = nil
-        FrameMeter.measure("peek out (\(nodeViews.count) views)", on: self)
-        scrollView?.canvasScroll?.fly(to: peek.zoom, centre: peek.centre, animated: true,
-                                      byTransform: true)
-        overlay.needsDisplay = true
-    }
-
-    /// Return on a peek, or a click on the card. **A card not in the workspace goes in**, where a click
-    /// on it would have put it, and the board goes back to the choosing. **One already in is shown**
-    /// rather than taken out — you went and looked at it, which is not asking for it to go — so the
-    /// workspace comes back with its tile on that card.
-    func finishPeek() {
-        guard let peek = peeking, let session = tiling else { return }
-        if session.cards.contains(peek.card) {
-            peeking = nil
-            showTab(peek.card)
-            endPicking()
-        } else {
-            endPeek()
-            pick(peek.card)
-        }
-    }
-
     /// Forget where the next card was going. Answers whether there was anything to forget, because
     /// Escape has somewhere else to go when there wasn't — see `cancelOperation`.
     @discardableResult
@@ -1405,7 +1180,7 @@ extension CanvasBoardView {
     }
 
     private func tileClicked(_ event: NSEvent) {
-        guard event.window === window, !isPicking,
+        guard event.window === window,
               let hit = window?.contentView?.hitTest(event.locationInWindow) else { return }
         // AppKit's own answer to "whose click is this". A press on the band the board keeps along a
         // tile's edge, on a boundary, or in a gap hit-tests to the board itself and walks up to nothing
@@ -1698,9 +1473,6 @@ extension CanvasBoardView {
         // them back. See `CanvasPaneController.paneBecameVisible`, which is the other half: a pane that
         // was hidden through a resize has one waiting for it when it comes back.
         guard !visibleRect.isEmpty else { return }
-        // **Nor while picking**, when the window is looking at the whole board at whatever zoom fits
-        // it. The tiles are measured again on the way back in — see `endPicking`.
-        guard !isPicking else { return }
         // **Nor mid-crossing.** The board is somewhere between two zooms while it flies into or out of a
         // workspace (`CanvasScrollView.fly`), so `tileableRect` measured now describes a window nobody
         // is looking at — and re-laying the tiles into it would retarget every card in mid-air.
@@ -1728,7 +1500,7 @@ extension CanvasBoardView {
     /// a safe-area change mid-flight arrives as `coveredRegionChanged`, a titlebar as nothing at all.
     /// A no-op when the flight landed where the tiles were measured for, which is nearly always.
     func retileIfTheWindowChangedInFlight() {
-        guard let session = tiling, !isPicking, !visibleRect.isEmpty,
+        guard let session = tiling, !visibleRect.isEmpty,
               CanvasTiling.needsRetile(laidOutIn: session.area, toFill: tileableRect) else { return }
         retileForWindowSize()
     }
@@ -1847,18 +1619,3 @@ extension CanvasBoardView {
     }
 }
 
-/// What one pane hands the next when a tab switch crosses between the canvas and one of its workspaces.
-///
-/// A window's tabs are separate panes with separate boards, hidden and shown rather than swapped in
-/// place, so the crossing the user sees is not something either board is doing — it is something the
-/// *window* is doing to two of them. This is the whole of what has to travel for the board arriving to
-/// be able to draw it: where the board before it was looking, how far in, and what it was showing.
-///
-/// See `CanvasBoardView.poseAsTiling`, `CanvasPaneController.arrive(from:)` and
-/// `ProjectSplitViewController.applySelectedTab`, which are the three ends of it.
-struct CanvasArrival {
-    var zoom: Double
-    var centre: CanvasPoint
-    /// The workspace the pane being left behind was showing, or nil when it was showing the canvas.
-    var tiling: CanvasTileSession?
-}

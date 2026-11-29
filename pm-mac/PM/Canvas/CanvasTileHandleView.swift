@@ -211,7 +211,7 @@ final class CanvasTileHandleView: NSView {
         // The same two conditions `drawTabStrips` draws under: no tiling and no strips, and while the
         // board is picking there are none on screen to carve out.
         var bands: [NSRect] = []
-        if let board, !board.isPicking, let session = board.tiling {
+        if let board, let session = board.tiling {
             // The tabs and the +, not the whole band: the strip's empty stretch is the window's to
             // move, like the empty top of any other tile.
             bands = session.tabStrips.flatMap { strip in
@@ -242,7 +242,7 @@ final class CanvasTileHandleView: NSView {
     /// is a tile being carried across. Drawn a little way down under the card as well, so the card's own
     /// top corners round off into the strip rather than onto the ground behind it.
     private func drawTabStrips(_ board: CanvasBoardView, _ scale: Double) {
-        guard let session = board.tiling, !board.isPicking else { return }
+        guard let session = board.tiling else { return }
         let space = CanvasTiling.space(of: session.area)
         let picked = board.selection.filter(session.cards.contains)
         for strip in session.tabStrips {
