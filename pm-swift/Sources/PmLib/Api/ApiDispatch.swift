@@ -1184,7 +1184,16 @@ private func document(_ spec: ApiActionSpec, _ input: ApiInput, _ options: ApiOp
 private func document(_ spec: ApiActionSpec, _ input: ApiInput, _ options: ApiOptions,
                       _ apply: (DocumentContext) throws -> Outcome) throws -> ApiResult {
     let handle = try resolveNotesHandle(project: try resolvedProject(input))
-    let lastEdited = notesLastEdited(path: handle.notesPath)
+    // Attention keeps a session going as writes do (docs/sessions-and-time.md D1).
+    let (lastEdited, attention) = sessionLastActive(notesPath: handle.notesPath, projectPath: handle.projectPath)
+    return try SessionAttention.$headingTime.withValue(attention.since) {
+        try document(spec, input, options, handle: handle, lastEdited: lastEdited, apply)
+    }
+}
+
+private func document(_ spec: ApiActionSpec, _ input: ApiInput, _ options: ApiOptions,
+                      handle: NotesHandle, lastEdited: Date?,
+                      _ apply: (DocumentContext) throws -> Outcome) throws -> ApiResult {
     let rawText = try handle.io.readContent(path: handle.notesPath)
     // Checked here rather than per action, because it is the same claim whatever the action: "this is
     // the document I was looking at". A digest says a task is still that task; only this says the

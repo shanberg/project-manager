@@ -42,6 +42,69 @@ public func notesLastEdited(path: String) -> Date? {
     (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
 }
 
+// MARK: - Attention keeps a session going (docs/sessions-and-time.md D1, D2)
+//
+// Writing isn't the only sign you're still at a project. An hour reading its brief with the project
+// focused is the same sitting as the note you write at the end of it, so the idle window is measured from
+// the later of the notes file's last edit and the project's last attention. And a session a write starts
+// after a stretch of focused time is headed with when that stretch began, not when you got round to
+// writing: the heading goes in on the first write (D2), and says when you sat down.
+
+/// What the attention log says about one project, as the idle window reads it.
+public struct SessionAttention: Equatable, Sendable {
+    /// The end of its latest span: now, for the span still running. Nil with nothing on record.
+    public var lastActive: Date?
+    /// When its current run of attention began — spans no more than the idle window apart, the last of
+    /// them within the window of now. Nil when it isn't being attended to.
+    public var since: Date?
+
+    public init(lastActive: Date? = nil, since: Date? = nil) {
+        self.lastActive = lastActive
+        self.since = since
+    }
+
+    /// From a project's spans. Pure.
+    public init(spans: [AttentionSpan], project: String, now: Date = Date()) {
+        let mine = spans.filter { $0.project == project }
+            .compactMap { span -> (start: Date, end: Date)? in
+                guard let start = span.startDate, let end = span.endDate else { return nil }
+                return (start, end)
+            }
+            .sorted { $0.start < $1.start }
+        guard let last = mine.max(by: { $0.end < $1.end }) else { self.init(); return }
+        guard now.timeIntervalSince(last.end) <= sessionIdleWindow else {
+            self.init(lastActive: last.end)
+            return
+        }
+        var since = mine.last!.start
+        for span in mine.dropLast().reversed() {
+            guard since.timeIntervalSince(span.end) <= sessionIdleWindow else { break }
+            since = min(since, span.start)
+        }
+        self.init(lastActive: last.end, since: since)
+    }
+
+    /// The project's attention from the log's tail. Cheap: the last few hours of one file.
+    public static func read(project: String, now: Date = Date()) -> SessionAttention {
+        let events = AttentionLog.events(since: now.addingTimeInterval(-6 * 60 * 60))
+        guard events.contains(where: { $0.project == project }) else { return SessionAttention() }
+        return SessionAttention(spans: AttentionLog.spans(from: events, now: now, only: [project]),
+                                project: project, now: now)
+    }
+
+    /// The session a write lands in should be headed with this, when one has to be started: the
+    /// start of the attention it continues, on the same day. Bound around a write by its entry point.
+    @TaskLocal public static var headingTime: Date?
+}
+
+/// The moment the idle window counts from: the later of the notes file's last edit and the project's
+/// last attention (D1). Nil when neither is known.
+public func sessionLastActive(notesPath: String, projectPath: String, now: Date = Date()) -> (Date?, SessionAttention) {
+    let attention = SessionAttention.read(project: (projectPath as NSString).lastPathComponent, now: now)
+    let last = [notesLastEdited(path: notesPath), attention.lastActive].compactMap { $0 }.max()
+    return (last, attention)
+}
+
 /// The time a sitting's heading carries: the clock time it began, as `9:10 AM`.
 ///
 /// Every sitting PM starts carries one (docs/views.md D4). It began as the way to tell two sittings of
@@ -168,7 +231,11 @@ public func currentSessionPreservingFormat(rawText: String, lastEdited: Date?, n
         }
     }
 
-    let newLabel = SessionLabel(time: sessionTimeLabel(now), name: label ?? "").text
+    // Headed with when the attention it continues began, that day, if a write's entry point says so.
+    // Not for New Session: asked for on purpose, it begins when it's asked for.
+    let began = (forcingNew ? nil : SessionAttention.headingTime)
+        .flatMap { Calendar.current.isDate($0, inSameDayAs: now) && $0 <= now ? $0 : nil } ?? now
+    let newLabel = SessionLabel(time: sessionTimeLabel(began), name: label ?? "").text
     guard let withSession = sessionAddPreservingFormat(rawText: rawText, label: newLabel, date: now),
           let index = try parseNotes(markdown: withSession).sessions.firstIndex(where: { $0.date == today })
     else { return nil }
