@@ -11,7 +11,7 @@ import PmLib
 /// Named distinctly from PmLib's own `apiContractVersion`, which is in scope here — a file-scope
 /// `let` of the same name would shadow it silently, and a check comparing the two would then be
 /// comparing a thing with itself.
-let generatedFromContractVersion = "1.25.0"
+let generatedFromContractVersion = "1.26.0"
 
 /// Every action the contract publishes.
 ///
@@ -77,7 +77,7 @@ enum PMAction: String, CaseIterable, Sendable {
     case sessionBackfillTimes = "session.backfillTimes"
     /// Delete a session that has no tasks in it.
     case sessionDelete = "session.delete"
-    /// The sittings in a period, across projects, in the order the day went: each with its prose, the tasks written and picked up in it, and what was finished or dropped while it was going on. Completions that fell in no sitting are listed apart, as elsewhere.
+    /// The sittings in a period, across projects, in the order the day went: each with its prose, the tasks written and picked up in it, what was finished or dropped while it was going on, and when it ended (endedAt, its last sign of life). Completions that fell in no sitting are listed apart, as elsewhere.
     case sessionList = "session.list"
     /// Append a note to the current session, starting one if needed.
     case sessionNote = "session.note"
