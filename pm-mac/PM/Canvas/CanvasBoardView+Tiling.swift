@@ -46,13 +46,9 @@ extension CanvasBoardView {
     /// `CanvasTiling.commandTitle`, which dims rather than guessing.
     @objc func tileSelection(_ sender: Any?) {
         if restoreMaximizedCard() { return }
-        guard tiling == nil else {
-            // **A change of tab, not a change to the board.** The tiles stay exactly as they are; the
-            // window shows its canvas. See `onGoToCanvas`. Picking is over either way — coming back to
-            // this tab is coming back to the workspace, not to a board half-way through choosing.
-            if isPicking { endPicking(animated: false) }
-            return onGoToCanvas()
-        }
+        // Inside a layout this used to show the canvas. It does nothing now (2026-11-29): the board is
+        // not a place a layout steps out to.
+        guard tiling == nil else { return }
         let ids = tileTargets
         guard !ids.isEmpty else { return NSSound.beep() }
         // **The tiling this is about to make is a workspace, so it wants a tab.** Offered to the window

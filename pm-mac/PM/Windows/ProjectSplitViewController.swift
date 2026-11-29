@@ -464,9 +464,9 @@ final class ProjectSplitViewController: NSSplitViewController {
 
     // MARK: The frame
 
-    /// Off with `defaults write <bundle> PMProjectFrameOff -bool YES`: project windows keep the project
-    /// list and the tab row. Spaces always have their frame.
-    static var projectFramesOn: Bool { !UserDefaults.standard.bool(forKey: "PMProjectFrameOff") }
+    /// Always on (2026-11-29). `PMProjectFrameOff` used to give a project window the project list and
+    /// the tab row back, and that tab row's first tab was the canvas, which is no longer a place to go.
+    static var projectFramesOn: Bool { true }
 
     /// The frame this window's board should have now: a space's, the project's, or none (a window on a
     /// file that's neither, or a project whose board isn't there yet). Asked at open, on retarget and
@@ -616,6 +616,7 @@ final class ProjectSplitViewController: NSSplitViewController {
 
     func endSpaceFrame() {
         hidePeek(animated: false)
+        showNothingOpen(false, frame: nil)
         guard let frame = spaceFrame else { return }
         frame.stop()
         spaceFrame = nil
@@ -624,6 +625,33 @@ final class ProjectSplitViewController: NSSplitViewController {
         bottomBarView?.isHidden = false
         tabModel.hidesBar = false
         for case let pane as CanvasPaneController in contentPane.allContent { pane.hidesHeader = false }
+    }
+
+    /// A space's empty screen over the content, in place of the board (`SpaceNothingOpen`).
+    private var nothingOpenView: NSView?
+
+    func showNothingOpen(_ on: Bool, frame: SpaceFrame?) {
+        if on, let shown = nothingOpenView {
+            // Kept in front: a tab's content is put above everything when it's shown.
+            shown.superview?.addSubview(shown, positioned: .above, relativeTo: nil)
+            return
+        }
+        guard on, let frame else {
+            nothingOpenView?.removeFromSuperview()
+            nothingOpenView = nil
+            return
+        }
+        let host = NSHostingView(rootView: SpaceNothingOpen(frame: frame))
+        host.translatesAutoresizingMaskIntoConstraints = false
+        let ground = contentPane.view
+        ground.addSubview(host, positioned: .above, relativeTo: nil)
+        NSLayoutConstraint.activate([
+            host.topAnchor.constraint(equalTo: ground.topAnchor),
+            host.leadingAnchor.constraint(equalTo: ground.leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: ground.trailingAnchor),
+            host.bottomAnchor.constraint(equalTo: ground.bottomAnchor),
+        ])
+        nothingOpenView = host
     }
 
     /// ⌃⇥ / ⌃⇧⇥.

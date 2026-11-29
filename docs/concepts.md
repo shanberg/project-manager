@@ -197,7 +197,7 @@ Also called a *sitting* in the app. ([sessions.md](sessions.md), [tile-sessions.
 
 ([canvas-workspaces.md](canvas-workspaces.md))
 
-- A layout never turns into the board under you (2026-11-29): no ⌥B or Pick Cards on Canvas, ⌘− means the card or nothing, ⌘W past the last tile closes the tab or window, and every crossing between a layout and the board is a cut. Go ▸ Canvas is the one way to the board.
+- A layout never turns into the board under you (2026-11-29): no ⌥B or Pick Cards on Canvas, ⌘− means the card or nothing, ⌘W past the last tile closes the tab or window, and every crossing between a layout and the board is a cut. Since PR 2 there is no way to the board at all: Go ▸ Canvas, Canvas in New Window, Open Canvas File… and the Board row are gone, every project window has the sidebar frame (`PMProjectFrameOff` is retired), a project with nothing up shows its notes, and a space with nothing up shows Nothing Open.
 
 "Workspace" in code and in these docs; **Layout** on screen. See § Menu words.
 

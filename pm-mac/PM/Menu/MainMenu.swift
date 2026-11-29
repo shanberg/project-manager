@@ -133,8 +133,6 @@ enum MainMenu {
         let recents = NSMenu(title: "Open Recent")
         menu.addItem(withTitle: "Open Recent", action: nil, keyEquivalent: "").submenu = recents
         recents.delegate = target.recentProjectsMenuDelegate
-        add(menu, "Open Canvas File…", #selector(AppDelegate.openCanvas), target: target, key: "o",
-            modifiers: [.command, .shift])
         menu.addItem(.separator())
 
         // ⌘W is the tab you are in, and the window once that was the last one — see
@@ -372,12 +370,8 @@ enum MainMenu {
         focused.representedObject = PMCommand.openWindow.rawValue
         menu.addItem(.separator())
 
-        // The canvas tab, and the way out of a workspace: ⌥⌘C from anywhere else goes to it, and from
-        // the canvas back to the notes. ⇧ swaps in a window of its own.
-        add(menu, "Canvas", #selector(ProjectWindowController.toggleCanvasRenderer(_:)),
-            target: nil, key: "c", modifiers: [.command, .option])
-        add(menu, "Canvas in New Window", #selector(AppDelegate.projectCanvas), target: target,
-            key: "c", modifiers: [.command, .shift]).isAlternate = true
+        // No Canvas item (2026-11-29): the board is no longer a place you go. Cards are tabs in the
+        // sidebar, and layouts are how several are up at once.
         // ⌘1…⌘9, which every browser on this Mac spends on exactly this; ⌘9 is the last tab however
         // long the row is. See `ProjectWindowController.selectProjectTabByIndex`.
         for index in 0..<9 {
