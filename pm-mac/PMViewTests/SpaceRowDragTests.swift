@@ -117,6 +117,48 @@ final class SpaceRowDragTests: XCTestCase {
         XCTAssertNil(tiles.drop(ofCard: "x", at: CanvasPoint(x: -50, y: -50)), "off the tiles is nowhere")
     }
 
+    /// The gap between two tiles is aimed at the nearer one, beside it on the gap's side — there is no
+    /// hole between them for a drag to fall through.
+    func testTheGapBetweenTwoTilesIsTheNearerTilesSide() throws {
+        let tiles = session([["a"], ["b"]])
+        let a = try XCTUnwrap(tiles.tileFrames["a"]), b = try XCTUnwrap(tiles.tileFrames["b"])
+        XCTAssertLessThan(a.maxX, b.minX, "the two tiles have a gap between them")
+        let nearA = tiles.drop(ofCard: "x", at: CanvasPoint(x: a.maxX + 0.5, y: a.midY))
+        XCTAssertEqual(nearA?.target, "a")
+        XCTAssertEqual(nearA?.drop, .beside(.right))
+        let nearB = tiles.drop(ofCard: "x", at: CanvasPoint(x: b.minX - 0.5, y: b.midY))
+        XCTAssertEqual(nearB?.target, "b")
+        XCTAssertEqual(nearB?.drop, .beside(.left))
+        XCTAssertEqual(tiles.drop(ofNewCardAt: CanvasPoint(x: a.maxX + 0.5, y: a.midY))?.target, "a")
+    }
+
+    /// The margin round the tiles is the outer tile's edge; well past it is nowhere.
+    func testTheMarginIsTheEdgeTilesSideAndFurtherOutIsNowhere() throws {
+        let tiles = session([["a"], ["b"]])
+        let a = try XCTUnwrap(tiles.tileFrames["a"])
+        let margin = tiles.drop(ofCard: "x", at: CanvasPoint(x: a.minX - 3, y: a.midY))
+        XCTAssertEqual(margin?.target, "a")
+        XCTAssertEqual(margin?.drop, .beside(.left))
+        let above = tiles.drop(ofCard: "x", at: CanvasPoint(x: a.midX, y: a.minY - 3))
+        XCTAssertEqual(above?.drop, .beside(.above))
+        XCTAssertNil(tiles.drop(ofCard: "x",
+                                at: CanvasPoint(x: a.minX - CanvasTileSession.aimReach - 1, y: a.midY)))
+    }
+
+    /// A card already up has no place in the gap beside its own tile either: the gap is its own tile's.
+    func testTheGapBesideItsOwnTileIsNoPlaceForACardAlreadyUp() throws {
+        let tiles = session([["a"], ["b"]])
+        let a = try XCTUnwrap(tiles.tileFrames["a"])
+        XCTAssertNil(tiles.drop(ofCard: "a", at: CanvasPoint(x: a.maxX + 0.5, y: a.midY)))
+    }
+
+    func testAimedTileIsTheOneUnderThePointerAndTiesGoToTheFirstID() {
+        let frames = ["b": CanvasRect(x: 10, y: 0, width: 10, height: 10),
+                      "a": CanvasRect(x: -10, y: 0, width: 10, height: 10)]
+        XCTAssertEqual(CanvasTileSession.aimedTile(at: CanvasPoint(x: 15, y: 5), in: frames)?.id, "b")
+        XCTAssertEqual(CanvasTileSession.aimedTile(at: CanvasPoint(x: 5, y: 5), in: frames)?.id, "a")
+    }
+
     func testACardAlreadyUpJoinsTabsAndHasNoPlaceInItsOwnTile() throws {
         let tiles = session([["a"], ["b"]])
         let a = try XCTUnwrap(tiles.tileFrames["a"]), b = try XCTUnwrap(tiles.tileFrames["b"])
