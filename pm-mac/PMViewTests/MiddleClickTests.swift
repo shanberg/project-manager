@@ -53,3 +53,48 @@ final class MiddleClickTests: XCTestCase {
         XCTAssertEqual(fired, 0)
     }
 }
+
+/// The board leaves the pointer to a view over it that sets its own (`CursorHandover`) — the sidebar's
+/// edge handle over the leading tile, where the two cursors flickered in turn.
+@MainActor
+final class CursorHandoverTests: XCTestCase {
+    private var window: NSWindow!
+    private var board: NSView!
+    private var handle: SidebarEdgeHandle!
+
+    override func setUpWithError() throws {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.borderless],
+                          backing: .buffered, defer: false)
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        window.contentView = content
+        board = NSView(frame: content.bounds)
+        board.addSubview(NSView(frame: NSRect(x: 0, y: 0, width: 150, height: 200)))
+        content.addSubview(board)
+        handle = SidebarEdgeHandle(frame: NSRect(x: 0, y: 0, width: 12, height: 200))
+        content.addSubview(handle, positioned: .above, relativeTo: board)
+    }
+
+    override func tearDown() { window = nil; board = nil; handle = nil }
+
+    private func owned(atX x: CGFloat) -> Bool {
+        CursorHandover.ownedElsewhere(at: NSPoint(x: x, y: 100), in: window, board: board)
+    }
+
+    func testOverTheEdgeHandleThePointerIsItsOwn() {
+        XCTAssertTrue(owned(atX: 6))
+    }
+
+    func testOverTheBoardThePointerIsTheBoards() {
+        XCTAssertFalse(owned(atX: 40), "a card on the board")
+        XCTAssertFalse(owned(atX: 250), "the board itself")
+    }
+
+    func testAHiddenHandleTakesNothing() {
+        handle.isHidden = true
+        XCTAssertFalse(owned(atX: 6))
+    }
+
+    func testNoWindowNoHandover() {
+        XCTAssertFalse(CursorHandover.ownedElsewhere(at: NSPoint(x: 6, y: 100), in: nil, board: board))
+    }
+}

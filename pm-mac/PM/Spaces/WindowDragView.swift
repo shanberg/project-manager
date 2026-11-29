@@ -73,6 +73,29 @@ final class SidebarEdgeHandle: NSControl {
     }
 }
 
+/// A view laid over the board that sets its own pointer with cursor rects.
+///
+/// The board's tracking area is not blocked by views above it, so it goes on receiving mouse-moved
+/// events under one of these and answering each with its own arrow — while AppKit's cursor rect puts
+/// this view's pointer back. Two cursors set in turn on every event is a pointer that flickers; the
+/// sidebar's edge handle, which reaches a few points over the leading tile, is where it showed
+/// (2026-11-29). The board asks `CursorHandover` first and leaves the pointer alone over one of these.
+protocol SetsOwnCursor: NSView {}
+
+extension SidebarEdgeHandle: SetsOwnCursor {}
+
+@MainActor
+enum CursorHandover {
+    /// Whether the pointer at `point` (window coordinates) is over a view outside `board` that sets
+    /// its own cursor — so the board, whose tracking area still sees the pointer there, should not.
+    static func ownedElsewhere(at point: NSPoint, in window: NSWindow?, board: NSView) -> Bool {
+        guard let content = window?.contentView else { return false }
+        let local = content.superview?.convert(point, from: nil) ?? point
+        guard let hit = content.hitTest(local), !hit.isDescendant(of: board) else { return false }
+        return sequence(first: hit, next: { $0.superview }).contains { $0 is SetsOwnCursor }
+    }
+}
+
 /// Middle-click on whatever it is placed behind. SwiftUI has no gesture for the middle button, and a
 /// view that took the press itself would steal the row's left clicks and drags — so this one never
 /// takes a hit and listens to the window's events instead, answering only a middle-button release
