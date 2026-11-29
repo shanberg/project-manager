@@ -266,6 +266,13 @@ func agentMoments(around range: DoneRange, now: Date = Date()) -> [AgentMoment] 
     let wide = DoneRange(start: range.start.addingTimeInterval(-AttentionLog.longestAway),
                          end: range.end.addingTimeInterval(AttentionLog.longestAway))
     if let kept = AgentMomentsMemo.lookup(wide, now: now) { return kept }
+    // One walk at a time while the memo is on: cards whose polls land together would otherwise all miss
+    // and all walk every transcript at once, for the same answer (profiled 2026-11-29: three at once).
+    // The ones that waited find the first one's answer.
+    let serial = AgentMomentsMemo.lifetime > 0
+    if serial { AgentMomentsMemo.walking.lock() }
+    defer { if serial { AgentMomentsMemo.walking.unlock() } }
+    if serial, let kept = AgentMomentsMemo.lookup(wide, now: now) { return kept }
     let moments = AgentActivity.moments(in: wide)
     // Only worth reading every notes file's head when there's a folder to place.
     guard !moments.isEmpty, let folders = try? AgentFolders.load() else {
@@ -287,6 +294,8 @@ func agentMoments(around range: DoneRange, now: Date = Date()) -> [AgentMoment] 
 /// times over. Agents' minutes are drawn to the minute, so an answer a few seconds old is as good.
 public enum AgentMomentsMemo {
     private static let lock = NSLock()
+    /// Held for a walk while the memo is on, so concurrent misses make one walk between them.
+    static let walking = NSLock()
     private static var storedLifetime: TimeInterval = 0
     private static var entries: [String: (at: Date, moments: [AgentMoment])] = [:]
 

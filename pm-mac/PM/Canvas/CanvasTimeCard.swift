@@ -30,6 +30,9 @@ final class CanvasTimeModel {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private let queue = DispatchQueue(label: "com.stuarthanberg.pm.timeview", qos: .utility)
     @ObservationIgnored private var generation = 0
+    /// Whether a look is under way, and whether another was asked for meanwhile (`reload`).
+    @ObservationIgnored private var inFlight = false
+    @ObservationIgnored private var again = false
 
     /// How often the card looks again. The Day card's, for the same reason: the span you are in now is
     /// still running, and a card that said 40m an hour ago is wrong rather than stale.
@@ -52,7 +55,7 @@ final class CanvasTimeModel {
         reload()
         guard timer == nil else { return }
         let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reload() }
+            MainActor.assumeIsolated { self?.poll() }
         }
         timer.tolerance = Self.interval / 4
         RunLoop.main.add(timer, forMode: .common)
@@ -62,12 +65,27 @@ final class CanvasTimeModel {
     func stop() {
         timer?.invalidate()
         timer = nil
+        again = false
     }
 
     var summary: String { report.map(CanvasTimeRows.summary) ?? "" }
 
+    /// The timer's look. One already under way is answering the same question, so it's let land and
+    /// one more look follows it, rather than a second queued behind it.
+    private func poll() {
+        guard !inFlight else { again = true; return }
+        reload()
+    }
+
     func reload() {
         generation += 1
+        // One look at a time. Queued, looks piled up behind a slow one, faster than they finished — on
+        // an idle Mac, five cards' queues at 100% and climbing with uptime (profiled 2026-11-29). So a
+        // look asked for while one is going waits for it to finish. Asked for here (not by the timer),
+        // something it was asked changed, and the look in flight lands under an older generation and
+        // is dropped.
+        guard !inFlight else { again = true; return }
+        inFlight = true
         let mine = generation
         let spec = self.spec
         let projects: [String]?
@@ -85,7 +103,16 @@ final class CanvasTimeModel {
                         try attentionAways(in: range, projects: projects))
             }
             Task { @MainActor in
-                guard let self, mine == self.generation else { return }
+                guard let self else { return }
+                self.inFlight = false
+                // After this answer is drawn, so a look the timer asked for doesn't make it stale.
+                defer {
+                    if self.again {
+                        self.again = false
+                        self.reload()
+                    }
+                }
+                guard mine == self.generation else { return }
                 switch result {
                 case .success(let (range, report, aways)):
                     self.failure = nil
