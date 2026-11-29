@@ -536,6 +536,8 @@ struct CanvasProjectNote: View {
                                            trailingInset: margin)
                     }
                     if shows.brief { members }
+                    // Coming back cold: the line End Session… left (docs/sessions-and-time.md D1).
+                    if let left = leftOff { leftOffBox(left) }
                     ForEach(cardLines) { line in
                         // A sitting's lines each publish its frame, and the card joins them into the
                         // sitting's block (`joinedSessions`): there is no view around a sitting any
@@ -1055,6 +1057,33 @@ struct CanvasProjectNote: View {
     ///
     /// Quiet, in the caption's tone, as the cap's "N more" is — it's the pile's foot, not a warning.
     /// Catch Up is the review (`StaleReviewWindowController`), which takes them one at a time.
+    /// Where you left off, once the project has gone cold: the newest session's `next:` line.
+    private var leftOff: SessionLeftOff? {
+        guard let notes, sessionHasGoneCold(lastEdited: store.lastEditedAt) else { return nil }
+        return sessionLeftOff(notes)
+    }
+
+    private func leftOffBox(_ left: SessionLeftOff) -> some View {
+        // "Mon, Nov 16, 2026" reads as "Nov 16" here: the card is about this project, this year.
+        let parts = left.date.components(separatedBy: ", ")
+        let day = parts.count >= 2 ? parts[1] : left.date
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("Last session, \(day) · you left")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Text(left.text)
+                .font(.system(size: 13))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary.opacity(0.5)))
+        .padding(.horizontal, margin)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+
     private func staleLine(trees: Int) -> some View {
         let noun = trees == 1 ? "task" : "tasks"
         return HStack(spacing: 10) {

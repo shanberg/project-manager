@@ -804,6 +804,45 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSMen
         aimAtProjectCard { $0.requestNewSession(forcingNew: true) }
     }
 
+    /// File ▸ End Session…: leave a line for next time as the session's last prose, and optionally make
+    /// it the focused task (docs/sessions-and-time.md C1). Sessions still end on their own; this only
+    /// says where to pick up. A standard alert sheet with a field and a checkbox.
+    @objc func endSession(_ sender: Any?) {
+        guard let window, let index = store.todaySessionIndex, !store.willStartNewSession,
+              let sessions = store.notes?.sessions, sessions.indices.contains(index) else { NSSound.beep(); return }
+        let session = sessions[index]
+        let alert = NSAlert()
+        alert.messageText = "End this session?"
+        let label = SessionLabel(parsing: session.label)
+        alert.informativeText = [store.projectName, label.time, label.name.isEmpty ? nil : label.name]
+            .compactMap { $0 }.joined(separator: " · ")
+        alert.addButton(withTitle: "End Session")
+        alert.addButton(withTitle: "Cancel")
+
+        let field = NSTextField(string: "")
+        field.placeholderString = "Next time, start with…"
+        let focus = NSButton(checkboxWithTitle: "Make it the focused task", target: nil, action: nil)
+        focus.state = .on
+        let stack = NSStackView(views: [field, focus])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        stack.frame = NSRect(x: 0, y: 0, width: 300, height: 52)
+        field.widthAnchor.constraint(equalToConstant: 300).isActive = true
+        alert.accessoryView = stack
+        alert.window.initialFirstResponder = field
+
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self,
+                  let line = sessionNextLine(field.stringValue) else { return }
+            let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let focusing = focus.state == .on
+            self.store.appendSessionNote(line) { [weak self] in
+                if focusing { self?.store.addTodo(text: text) }
+            }
+        }
+    }
+
     /// Open the project's details form — the summary, problem, goals, approach and learnings, which
     /// were five separate Raycast forms and are one brief here.
     ///
@@ -827,6 +866,9 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSMen
             return canvasPane != nil
         case #selector(newTask(_:)), #selector(newSession(_:)), #selector(startNewSession(_:)):
             return store.projectName != nil
+        case #selector(endSession(_:)):
+            // Only a session that's going: there's nothing to end in a cold project.
+            return store.projectName != nil && store.todaySessionIndex != nil && !store.willStartNewSession
         case #selector(filterSidebar(_:)):
             return split.spaceFrame != nil
         case #selector(newProjectTab(_:)):

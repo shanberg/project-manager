@@ -109,6 +109,8 @@ enum MainMenu {
             modifiers: [.command, .shift])
         add(menu, "Start a New Session", #selector(ProjectWindowController.startNewSession), target: nil,
             key: "n", modifiers: [.command, .shift, .option]).isAlternate = true
+        // A line for next time, on the session that's going (docs/sessions-and-time.md C1).
+        add(menu, "End Session…", #selector(ProjectWindowController.endSession), target: nil, key: "")
         // Named for the meeting as the menu opens, and greyed without one (`AppDelegate.validateMenuItem`).
         add(menu, PMCommand.takeMeetingNotes.title, #selector(AppDelegate.takeMeetingNotes), target: target, key: "")
         // The front canvas's add commands, filled as the menu opens — see `CanvasNewCardMenu`.
