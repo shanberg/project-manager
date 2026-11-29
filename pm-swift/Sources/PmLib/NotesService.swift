@@ -401,7 +401,7 @@ public func addTodo(
     if let d = due, !isValidTodoDue(d) { throw PmError.invalidTodoDue(d) }
 
     let handle = try resolveNotesHandle(project: project)
-    let lastEdited = notesLastEdited(path: handle.notesPath)
+    let (lastEdited, attention) = sessionLastActive(notesPath: handle.notesPath, projectPath: handle.projectPath)
     var rawText = try handle.io.readContent(path: handle.notesPath)
 
     let inserted: (rawText: String, sessionIndex: Int, lineIndex: Int)?
@@ -422,8 +422,9 @@ public func addTodo(
     } else {
         // Quick add: append to the current session — today's, or a new one when the project has been
         // left alone past `sessionIdleWindow` (see `SessionWindow.swift`) — and take focus.
-        guard let session = try currentSessionPreservingFormat(rawText: rawText,
-                                                               lastEdited: lastEdited) else {
+        guard let session = try SessionAttention.$headingTime.withValue(attention.since, operation: {
+            try currentSessionPreservingFormat(rawText: rawText, lastEdited: lastEdited)
+        }) else {
             throw PmError.notesNotFound(handle.notesPath)
         }
         rawText = session.rawText
@@ -514,10 +515,11 @@ public func appendNoteToCurrentSession(project: String, prose: String) throws ->
         throw PmError.emptySessionNote
     }
     let handle = try resolveNotesHandle(project: project)
-    let lastEdited = notesLastEdited(path: handle.notesPath)
+    let (lastEdited, attention) = sessionLastActive(notesPath: handle.notesPath, projectPath: handle.projectPath)
     let rawText = try handle.io.readContent(path: handle.notesPath)
-    guard let updated = try appendSessionNotePreservingFormat(rawText: rawText, prose: prose,
-                                                              lastEdited: lastEdited) else {
+    guard let updated = try SessionAttention.$headingTime.withValue(attention.since, operation: {
+        try appendSessionNotePreservingFormat(rawText: rawText, prose: prose, lastEdited: lastEdited)
+    }) else {
         throw PmError.notesNotFound(handle.notesPath)
     }
     try handle.io.writeContent(path: handle.notesPath, content: updated)

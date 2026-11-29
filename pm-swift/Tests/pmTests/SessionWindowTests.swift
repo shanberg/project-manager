@@ -209,3 +209,68 @@ final class SessionWindowTests: XCTestCase {
         XCTAssertTrue(sessions[0].body.contains("One more thing."))
     }
 }
+
+/// Attention keeps a session going, and a session a write starts is headed with when it began
+/// (docs/sessions-and-time.md D1, D2).
+final class SessionAttentionTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_756_000_000)
+
+    private func span(_ project: String, from: TimeInterval, to: TimeInterval) -> AttentionSpan {
+        AttentionSpan(project: project, key: project, task: nil, start: now.addingTimeInterval(from),
+                      end: now.addingTimeInterval(to), basis: .measured)
+    }
+
+    func testNothingOnRecordIsNothing() {
+        XCTAssertEqual(SessionAttention(spans: [], project: "W-1", now: now), SessionAttention())
+    }
+
+    /// Spans close enough together are one run of attention, begun at the first of them.
+    func testARunOfSpansBeganAtItsFirst() {
+        let spans = [span("W-1", from: -6 * 3600, to: -5 * 3600),       // two hours before the rest: too long
+                     span("W-1", from: -3 * 3600, to: -2 * 3600),
+                     span("Other", from: -2 * 3600, to: -1.5 * 3600),
+                     span("W-1", from: -1.5 * 3600, to: -60)]
+        let attention = SessionAttention(spans: spans, project: "W-1", now: now)
+        XCTAssertEqual(attention.lastActive, now.addingTimeInterval(-60))
+        XCTAssertEqual(attention.since, now.addingTimeInterval(-3 * 3600))
+    }
+
+    /// Attention that ended past the window is history: it says when, but begins nothing now.
+    func testColdAttentionHasNoRun() {
+        let attention = SessionAttention(spans: [span("W-1", from: -4 * 3600, to: -3 * 3600)],
+                                         project: "W-1", now: now)
+        XCTAssertEqual(attention.lastActive, now.addingTimeInterval(-3 * 3600))
+        XCTAssertNil(attention.since)
+    }
+
+    /// Two hours reading with the project focused, then a note: the note starts a session headed with
+    /// when the reading began, not when it was written.
+    func testAStartedSessionIsHeadedWithWhenAttentionBegan() throws {
+        let raw = "# P\n\n## Sessions\n"
+        let began = Calendar.current.startOfDay(for: now).addingTimeInterval(9 * 3600 + 10 * 60)
+        let writing = began.addingTimeInterval(2 * 3600)
+        let session = try XCTUnwrap(SessionAttention.$headingTime.withValue(began) {
+            try currentSessionPreservingFormat(rawText: raw, lastEdited: nil, now: writing)
+        })
+        XCTAssertTrue(session.started)
+        let heading = try parseNotes(markdown: session.rawText).sessions[0].label
+        XCTAssertEqual(SessionLabel(parsing: heading).time, sessionTimeLabel(began))
+    }
+
+    /// New Session, and attention from another day, begin now.
+    func testNewSessionAndYesterdaysAttentionBeginNow() throws {
+        let raw = "# P\n\n## Sessions\n"
+        let yesterday = now.addingTimeInterval(-86_400)
+        let fromYesterday = try XCTUnwrap(SessionAttention.$headingTime.withValue(yesterday) {
+            try currentSessionPreservingFormat(rawText: raw, lastEdited: nil, now: now)
+        })
+        XCTAssertEqual(SessionLabel(parsing: try parseNotes(markdown: fromYesterday.rawText).sessions[0].label).time,
+                       sessionTimeLabel(now))
+        let earlier = now.addingTimeInterval(-3600)
+        let forced = try XCTUnwrap(SessionAttention.$headingTime.withValue(earlier) {
+            try currentSessionPreservingFormat(rawText: raw, lastEdited: nil, now: now, forcingNew: true)
+        })
+        XCTAssertEqual(SessionLabel(parsing: try parseNotes(markdown: forced.rawText).sessions[0].label).time,
+                       sessionTimeLabel(now))
+    }
+}

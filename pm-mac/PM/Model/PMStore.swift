@@ -1366,7 +1366,9 @@ final class PMStore {
         // A heading with nothing under it is a sitting that never started, so writing into it starts
         // it — however long ago it was made.
         guard !session.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        return sessionHasGoneCold(lastEdited: lastEditedAt)
+        // Attention keeps it going too (docs/sessions-and-time.md D1): focused time counts as being at it.
+        let attended = projectPath.map { SessionAttention.read(project: ($0 as NSString).lastPathComponent).lastActive }
+        return sessionHasGoneCold(lastEdited: [lastEditedAt, attended ?? nil].compactMap { $0 }.max())
     }
 
     /// Open the current session for writing, starting one when there isn't one to continue, and hand
