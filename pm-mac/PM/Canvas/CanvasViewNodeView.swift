@@ -197,6 +197,9 @@ final class CanvasViewNodeView: CanvasNodeView {
                 },
                 onAnswerAway: { [weak self] away, project, sitting in
                     self?.count([(away.from, away.to)], for: project, sitting: sitting)
+                },
+                onAnswerFocused: { [weak self] span, project, sitting in
+                    self?.count([(span.start, span.end)], for: project, sitting: sitting)
                 }))
         case .tasks(let tasks):
             root = AnyView(CanvasTaskListCard(

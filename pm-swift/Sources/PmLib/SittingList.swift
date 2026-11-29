@@ -85,6 +85,10 @@ public struct SittingList: Codable, Equatable {
     public var sittings: [SittingEntry]
     /// Completions and drops in the span that no sitting owns, in time order.
     public var elsewhere: [DoneItem]
+    /// Attention spans that fell in no sitting, filled when a read asks for time (`withDurations`):
+    /// focused time nothing was written in, which Day offers to make a session
+    /// (docs/sessions-and-time.md E3). Nil when time wasn't asked for.
+    public var unsessioned: [AttentionSpan]? = nil
 
     public init(sittings: [SittingEntry] = [], elsewhere: [DoneItem] = []) {
         self.sittings = sittings
@@ -230,7 +234,11 @@ extension SittingList {
     /// Several projects' answers as one: newest day first; within a day, the untimed sittings first
     /// (they're "Earlier") by project, then the rest by when they began.
     func merged(with other: SittingList) -> SittingList {
-        SittingList(sittings: sittings + other.sittings, elsewhere: elsewhere + other.elsewhere)
+        var out = SittingList(sittings: sittings + other.sittings, elsewhere: elsewhere + other.elsewhere)
+        if unsessioned != nil || other.unsessioned != nil {
+            out.unsessioned = (unsessioned ?? []) + (other.unsessioned ?? [])
+        }
+        return out
     }
 
     func sorted() -> SittingList {
@@ -253,7 +261,9 @@ extension SittingList {
             let (dx, dy) = (Calendar.current.startOfDay(for: x), Calendar.current.startOfDay(for: y))
             return dx != dy ? dx > dy : x < y
         }
-        return SittingList(sittings: sittings, elsewhere: elsewhere)
+        var out = SittingList(sittings: sittings, elsewhere: elsewhere)
+        out.unsessioned = unsessioned?.sorted { $0.start < $1.start }
+        return out
     }
 }
 
