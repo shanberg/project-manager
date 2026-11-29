@@ -21,6 +21,10 @@ final class CanvasDayModel {
     private(set) var aways: [AttentionAway] = []
     private(set) var range: DoneRange?
     private(set) var failure: String?
+    /// Whether sittings say how long they ran (docs/time-tracking.md D6). Time is always read, for
+    /// the session ends and the focused time in no session (docs/sessions-and-time.md C2, E3); this
+    /// only says whether durations are drawn.
+    private(set) var showsDurations = false
     /// The calendar events of the card's projects, over what the rail, week or month draws (views.md C4).
     let events: CanvasEventFeed
 
@@ -49,6 +53,9 @@ final class CanvasDayModel {
     @ObservationIgnored private let queue = DispatchQueue(label: "com.stuarthanberg.pm.dayview", qos: .utility)
     /// Rising, so a slow scan can't land over a newer one.
     @ObservationIgnored private var generation = 0
+    /// Whether a look is under way, and whether another was asked for meanwhile (`reload`).
+    @ObservationIgnored private var inFlight = false
+    @ObservationIgnored private var again = false
 
     /// How often the card looks again.
     static let interval: TimeInterval = 20
@@ -73,7 +80,7 @@ final class CanvasDayModel {
         reload()
         guard timer == nil else { return }
         let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reload() }
+            MainActor.assumeIsolated { self?.poll() }
         }
         timer.tolerance = Self.interval / 4
         RunLoop.main.add(timer, forMode: .common)
@@ -84,6 +91,7 @@ final class CanvasDayModel {
     func stop() {
         timer?.invalidate()
         timer = nil
+        again = false
         events.stop()
     }
 
@@ -117,13 +125,28 @@ final class CanvasDayModel {
         return Set(list.sittings.map(\.projectName) + list.elsewhere.map(\.projectName)).count <= 1
     }
 
+    /// The timer's look. One already under way is answering the same question, so it's let land and
+    /// one more look follows it, rather than a second queued behind it.
+    private func poll() {
+        guard !inFlight else { again = true; return }
+        reload()
+    }
+
     func reload() {
         generation += 1
+        // One look at a time. Queued, looks piled up behind a slow one, faster than they finished — on
+        // an idle Mac, five cards' queues at 100% and climbing with uptime (profiled 2026-11-29). So a
+        // look asked for while one is going waits for it to finish. Asked for here (not by the timer),
+        // something it was asked changed, and the look in flight lands under an older generation and
+        // is dropped.
+        guard !inFlight else { again = true; return }
+        inFlight = true
         let mine = generation
         let spec = self.spec
         // Read on the main actor, before the work goes off it — and only asked for when it would be
         // drawn, since it's a second pass over a second log (docs/time-tracking.md D6).
-        let wantsTime = AttentionKeeper.showsDurations
+        showsDurations = AttentionKeeper.showsDurations
+        let wantsTime = true
         let projects: [String]?
         switch spec.projects {
         case .everything: projects = nil
@@ -150,7 +173,16 @@ final class CanvasDayModel {
                 }
             }
             Task { @MainActor in
-                guard let self, mine == self.generation else { return }
+                guard let self else { return }
+                self.inFlight = false
+                // After this answer is drawn, so a look the timer asked for doesn't make it stale.
+                defer {
+                    if self.again {
+                        self.again = false
+                        self.reload()
+                    }
+                }
+                guard mine == self.generation else { return }
                 switch result {
                 case .success(let (range, list, aways)):
                     self.failure = nil
@@ -239,6 +271,9 @@ struct CanvasDayCard: View {
     /// Answer an away: this project's (a folder) or not work (nil), and whether as a sitting. Nil: aways
     /// are drawn but not answered here.
     var onAnswerAway: ((AttentionAway, String?, Bool) -> Void)?
+    /// Answer focused time in no session: this project's (a folder) or not work (nil), and whether as a
+    /// session (docs/sessions-and-time.md E3). Nil: drawn but not answered here.
+    var onAnswerFocused: ((AttentionSpan, String?, Bool) -> Void)?
 
     /// The row being retyped, and what it says so far.
     @State private var editing: String?
@@ -424,11 +459,15 @@ struct CanvasDayCard: View {
                 .padding(.top, 10)
                 .padding(.bottom, 2)
         }
+        // Focused time no session owns, on a single day only: over a week it would be noise.
+        let focused = model.spec.period.isSpan ? []
+            : (list.unsessioned ?? []).filter { $0.startDate.map(Self.isoDay) == day && $0.seconds >= 60 }
         // The aways between the sittings, each where it began: a sitting with no time comes first.
-        ForEach(Self.interleaved(sittings, aways), id: \.id) { item in
+        ForEach(Self.interleaved(sittings, aways, focused: focused), id: \.id) { item in
             switch item {
             case .sitting(let sitting): sittingBlock(sitting)
             case .away(let away): awayBand(away)
+            case .focused(let span): focusedRow(span)
             }
         }
         if !elsewhere.isEmpty { alsoFinished(elsewhere) }
@@ -524,18 +563,24 @@ struct CanvasDayCard: View {
     enum DayItem: Identifiable {
         case sitting(SittingEntry)
         case away(AttentionAway)
+        /// Focused time in no session (docs/sessions-and-time.md E3).
+        case focused(AttentionSpan)
         var id: String {
             switch self {
             case .sitting(let sitting): sitting.id
             case .away(let away): "away/\(away.from)"
+            case .focused(let span): "focused/\(span.project)/\(span.start)"
             }
         }
     }
 
-    /// The day's sittings with its aways between them by start; a sitting with no time first, as ever.
-    static func interleaved(_ sittings: [SittingEntry], _ aways: [AttentionAway]) -> [DayItem] {
+    /// The day's sittings with its aways and focused time between them by start; a sitting with no
+    /// time first, as ever.
+    static func interleaved(_ sittings: [SittingEntry], _ aways: [AttentionAway],
+                            focused: [AttentionSpan] = []) -> [DayItem] {
         let timed = sittings.map { (at: $0.startedAt.flatMap(DoneLog.date), item: DayItem.sitting($0)) }
             + aways.map { (at: $0.fromDate, item: DayItem.away($0)) }
+            + focused.map { (at: $0.startDate, item: DayItem.focused($0)) }
         return timed.enumerated().sorted { a, b in
             switch (a.element.at, b.element.at) {
             case (nil, nil): return a.offset < b.offset
@@ -601,10 +646,76 @@ struct CanvasDayCard: View {
             Button("Count for \(AwayAnswers.title(folder))") { onAnswerAway?(away, folder, false) }
         }
         if let first = offered.first {
-            Button("Count as a Sitting in \(AwayAnswers.title(first, limit: 30))") { onAnswerAway?(away, first, true) }
+            Button("Count as a Session in \(AwayAnswers.title(first, limit: 30))") { onAnswerAway?(away, first, true) }
         }
         Divider()
         Button("Not Work") { onAnswerAway?(away, nil, false) }
+    }
+
+    // MARK: Focused time in no session
+
+    /// Time a project had your attention with no session to show for it: a quiet row, not a band,
+    /// whose menu makes it a session or gives it to another project (docs/sessions-and-time.md E3).
+    private func focusedRow(_ span: AttentionSpan) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(Self.clock(span.start) ?? "")
+                .font(.system(size: 11 * zoom).monospacedDigit())
+                .foregroundStyle(.tertiary)
+                .frame(width: Self.gutter * zoom, alignment: .trailing)
+                .lineLimit(1)
+            Menu {
+                Button("Count as a Session in \(AwayAnswers.title(span.project, limit: 30))") {
+                    onAnswerFocused?(span, span.project, true)
+                }
+                // The away answers' other projects, for time that was really someone else's.
+                ForEach(Self.otherProjects(for: span), id: \.self) { folder in
+                    Button("Count for \(AwayAnswers.title(folder))") { onAnswerFocused?(span, folder, false) }
+                }
+                Divider()
+                Button("Not Work") { onAnswerFocused?(span, nil, false) }
+            } label: {
+                HStack(spacing: 6) {
+                    Text("Focused · \(durationLabel(span.seconds)) · no session")
+                    if !model.showsOneProject {
+                        Text(projectTitle(fromFolderName: span.project)).foregroundStyle(.tertiary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 11.5 * zoom))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 5).fill(.quaternary.opacity(0.6)))
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .disabled(onAnswerFocused == nil)
+        }
+        .padding(.leading, 4)
+        .padding(.trailing, 12)
+        .padding(.vertical, 3)
+    }
+
+    /// Who else focused time might have been: what an away over the same stretch would offer, less
+    /// the project it was already counted to.
+    static func otherProjects(for span: AttentionSpan) -> [String] {
+        guard let from = span.startDate, let to = span.endDate else { return [] }
+        let away = AttentionAway(project: span.project, key: span.key, from: from, to: to, why: "focused")
+        let focused = PMFiles.focusedProjectKey().flatMap(PMFiles.projectName(fromKey:))
+        return AwayAnswers.offered(for: away, focused: focused).filter { $0 != span.project }
+    }
+
+    /// A sitting's end as its gutter says it, when it's on record a minute or more after it began
+    /// (docs/sessions-and-time.md C2).
+    static func endClock(_ sitting: SittingEntry) -> String? {
+        guard let start = sitting.startedAt.flatMap(DoneLog.date),
+              let endText = sitting.endedAt, let end = DoneLog.date(endText),
+              end.timeIntervalSince(start) >= 60 else { return nil }
+        return clock(endText)
     }
 
     // MARK: A sitting
@@ -620,7 +731,13 @@ struct CanvasDayCard: View {
                 // How long it ran, under when it began, and only when asked for
                 // (docs/time-tracking.md D6). The rail is still not scaled by it: this says what the
                 // sitting cost, and the block's height still says what it holds.
-                if let seconds = sitting.seconds {
+                if let end = Self.endClock(sitting) {
+                    Text("– \(end)")
+                        .font(.system(size: 9.5 * zoom).monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+                if model.showsDurations, let seconds = sitting.seconds {
                     Text(durationLabel(seconds))
                         .font(.system(size: 9.5 * zoom).monospacedDigit())
                         .foregroundStyle(.tertiary)
@@ -685,12 +802,12 @@ struct CanvasDayCard: View {
     /// sitting's own name after it, and *now* on one still going.
     ///
     /// On a card of one project, the sitting's own name alone, in the project's place: the project is
-    /// the card's, and a sitting with no name is "Sitting", so the row still has a head to drag by.
+    /// the card's, and a sitting with no name is "Session", so the row still has a head to drag by.
     @ViewBuilder
     private func chip(_ sitting: SittingEntry) -> some View {
         if model.showsOneProject {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text(sitting.name.isEmpty ? "Sitting" : sitting.name)
+                Text(sitting.name.isEmpty ? "Session" : sitting.name)
                     .font(.system(size: 12 * zoom, weight: .semibold))
                     .foregroundStyle(sitting.name.isEmpty ? .secondary : .primary)
                     .lineLimit(1)

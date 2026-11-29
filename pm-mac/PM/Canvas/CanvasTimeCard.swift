@@ -30,6 +30,9 @@ final class CanvasTimeModel {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private let queue = DispatchQueue(label: "com.stuarthanberg.pm.timeview", qos: .utility)
     @ObservationIgnored private var generation = 0
+    /// Whether a look is under way, and whether another was asked for meanwhile (`reload`).
+    @ObservationIgnored private var inFlight = false
+    @ObservationIgnored private var again = false
 
     /// How often the card looks again. The Day card's, for the same reason: the span you are in now is
     /// still running, and a card that said 40m an hour ago is wrong rather than stale.
@@ -52,7 +55,7 @@ final class CanvasTimeModel {
         reload()
         guard timer == nil else { return }
         let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reload() }
+            MainActor.assumeIsolated { self?.poll() }
         }
         timer.tolerance = Self.interval / 4
         RunLoop.main.add(timer, forMode: .common)
@@ -62,12 +65,27 @@ final class CanvasTimeModel {
     func stop() {
         timer?.invalidate()
         timer = nil
+        again = false
     }
 
     var summary: String { report.map(CanvasTimeRows.summary) ?? "" }
 
+    /// The timer's look. One already under way is answering the same question, so it's let land and
+    /// one more look follows it, rather than a second queued behind it.
+    private func poll() {
+        guard !inFlight else { again = true; return }
+        reload()
+    }
+
     func reload() {
         generation += 1
+        // One look at a time. Queued, looks piled up behind a slow one, faster than they finished — on
+        // an idle Mac, five cards' queues at 100% and climbing with uptime (profiled 2026-11-29). So a
+        // look asked for while one is going waits for it to finish. Asked for here (not by the timer),
+        // something it was asked changed, and the look in flight lands under an older generation and
+        // is dropped.
+        guard !inFlight else { again = true; return }
+        inFlight = true
         let mine = generation
         let spec = self.spec
         let projects: [String]?
@@ -85,7 +103,16 @@ final class CanvasTimeModel {
                         try attentionAways(in: range, projects: projects))
             }
             Task { @MainActor in
-                guard let self, mine == self.generation else { return }
+                guard let self else { return }
+                self.inFlight = false
+                // After this answer is drawn, so a look the timer asked for doesn't make it stale.
+                defer {
+                    if self.again {
+                        self.again = false
+                        self.reload()
+                    }
+                }
+                guard mine == self.generation else { return }
                 switch result {
                 case .success(let (range, report, aways)):
                     self.failure = nil
@@ -180,8 +207,20 @@ struct CanvasTimeCard: View {
                         ForEach(tracked, id: \.projectFolder) { project in
                             row(project, among: tracked)
                             if expanded.contains(project.projectFolder) {
-                                ForEach(project.spans.map(CanvasTimeStretch.span), id: \.key) { span in
-                                    stretchRow(span).padding(.leading, 18 * zoom)
+                                // Its sessions, each with the spans it owns, then the time in none
+                                // (docs/sessions-and-time.md E6). A report from before sessions came
+                                // with it has the spans alone.
+                                if project.sessions.isEmpty {
+                                    ForEach(project.spans.map(CanvasTimeStretch.span), id: \.key) { span in
+                                        stretchRow(span).padding(.leading, 18 * zoom)
+                                    }
+                                } else {
+                                    ForEach(Array(project.sessions.enumerated()), id: \.offset) { _, session in
+                                        sessionRow(session).padding(.leading, 18 * zoom)
+                                        ForEach(session.spans.map(CanvasTimeStretch.span), id: \.key) { span in
+                                            stretchRow(span).padding(.leading, 30 * zoom)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -224,6 +263,40 @@ struct CanvasTimeCard: View {
         }
     }
 
+    /// A session under its project: when it ran, what it was about, and how long. Not selectable: its
+    /// spans under it are what can be answered for.
+    private func sessionRow(_ session: TimeSpentSession) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(sessionLabel(session))
+                .font(.system(size: 11.5 * zoom, weight: .medium))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if session.seconds > 0 {
+                Text(durationLabel(session.seconds))
+                    .font(.system(size: 11 * zoom, weight: .medium).monospacedDigit())
+                    .fixedSize()
+            }
+        }
+        .foregroundStyle(session.session == nil ? HierarchicalShapeStyle.secondary : .primary)
+        .padding(.top, 4)
+        .padding(.bottom, 1)
+        .padding(.horizontal, 6)
+    }
+
+    /// "9:10 – 10:45 AM · Week in review", or "No Session" for the time in none.
+    private func sessionLabel(_ session: TimeSpentSession) -> String {
+        guard session.session != nil else { return "No Session" }
+        var when = session.startTime ?? "Earlier"
+        if let from = session.startedAt.flatMap(DoneLog.date), let to = session.endedAt.flatMap(DoneLog.date),
+           to.timeIntervalSince(from) >= 60 {
+            let formatter = DateIntervalFormatter()
+            formatter.timeStyle = .short
+            formatter.dateStyle = .none
+            when = formatter.string(from: from, to: to)
+        }
+        return session.lede.isEmpty ? when : "\(when) · \(session.lede.components(separatedBy: "\n").first ?? "")"
+    }
+
     /// Opens a project row onto the spans its time is made of, which are what can be moved.
     @ViewBuilder private func disclosure(_ project: TimeSpentItem) -> some View {
         let open = expanded.contains(project.projectFolder)
@@ -241,7 +314,7 @@ struct CanvasTimeCard: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(open ? "Hide spans" : "Show spans")
+            .accessibilityLabel(open ? "Hide Sessions" : "Show Sessions")
         }
     }
 
@@ -362,7 +435,10 @@ struct CanvasTimeCard: View {
         guard let report = model.report else { return [] }
         let spans = CanvasTimeRows.split(report).tracked
             .filter { expanded.contains($0.projectFolder) }
-            .flatMap { $0.spans.map(CanvasTimeStretch.span) }
+            .flatMap { project in
+                (project.sessions.isEmpty ? project.spans : project.sessions.flatMap(\.spans))
+                    .map(CanvasTimeStretch.span)
+            }
         return spans + (recentAways + (showsOlder ? olderAways : [])).map(CanvasTimeStretch.away)
     }
 

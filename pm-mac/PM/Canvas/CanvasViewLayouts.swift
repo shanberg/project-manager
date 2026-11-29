@@ -322,7 +322,7 @@ struct CanvasDayWeek: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                Text(namesProjects ? sitting.projectName : lede.isEmpty ? "Sitting" : lede)
+                Text(namesProjects ? sitting.projectName : lede.isEmpty ? "Session" : lede)
                     .font(.system(size: 10.5 * zoom, weight: .semibold))
                     .lineLimit(namesProjects ? 1 : 1 + says.lede)
                 if namesProjects, says.lede > 0, !lede.isEmpty {
@@ -576,7 +576,7 @@ struct CanvasDayMonthCell: View {
                             .font(.system(size: 9 * zoom).monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
-                    Text(namesProjects ? sitting.projectName : about.isEmpty ? "Sitting" : about)
+                    Text(namesProjects ? sitting.projectName : about.isEmpty ? "Session" : about)
                         .font(.system(size: 9.5 * zoom, weight: .medium))
                         .lineLimit(1)
                 }

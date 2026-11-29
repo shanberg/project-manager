@@ -135,7 +135,7 @@ enum AwayAnswers {
             menu.addItem(item("Count for \(title(folder))", away, Answer(project: folder)))
         }
         if let first = offered.first {
-            menu.addItem(item("Count as a Sitting in \(title(first, limit: 30))", away,
+            menu.addItem(item("Count as a Session in \(title(first, limit: 30))", away,
                               Answer(project: first, sitting: true)))
         }
         let others = store.recents.filter { !offered.contains($0.name) }

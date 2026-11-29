@@ -767,3 +767,31 @@ extension AttentionLogTests {
         XCTAssertNil(aways.first?.suggested, "ten minutes of sixty is under the fifth needed")
     }
 }
+
+// MARK: - Finding a gap's agent minutes (2026-11-29, idle CPU)
+
+extension AttentionLogTests {
+    private func moments(_ minutes: [Int]) -> [AgentMoment] {
+        minutes.map { AgentMoment(minute: at(11, $0), folder: "/dev/carmody", project: "H-4") }
+    }
+
+    /// A minute counts when any of it is inside the stretch: one that began before `from` but runs past
+    /// it is in, and one that begins at `to` is out.
+    func testAGapFindsExactlyTheMinutesThatTouchIt() {
+        let sorted = moments([0, 4, 5, 6, 9, 10, 11])
+        let found = AttentionLog.agentMoments(sorted: sorted, from: at(11, 5).addingTimeInterval(30),
+                                              to: at(11, 10))
+        XCTAssertEqual(found.map(\.minute), [at(11, 5), at(11, 6), at(11, 9)])
+        XCTAssertTrue(AttentionLog.agentMoments(sorted: sorted, from: at(12), to: at(13)).isEmpty)
+        XCTAssertTrue(AttentionLog.agentMoments(sorted: [], from: at(11), to: at(12)).isEmpty)
+        XCTAssertEqual(AttentionLog.agentMoments(sorted: sorted, from: at(10), to: at(12)).count, sorted.count)
+    }
+
+    /// Moments handed over out of order give the same aways as the same moments in order.
+    func testAgentMomentsOutOfOrderGiveTheSameAways() {
+        let inOrder = agent("/dev/carmody", "H-4", at(11, 5), at(11, 50))
+        let shuffled = Array(inOrder.reversed())
+        XCTAssertEqual(AttentionLog.aways(from: lunchOnW1, agent: shuffled),
+                       AttentionLog.aways(from: lunchOnW1, agent: inOrder))
+    }
+}

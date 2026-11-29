@@ -1,6 +1,7 @@
 # Sessions and time: one model
 
-**Status:** stories written and decided 2026-11-28; step 1 (a session's end) built the same day. Follows
+**Status:** stories written and decided 2026-11-28; step 1 (a session's end) built the same day, step 2
+(Time card into sessions, time in no session on Day) 2026-11-29. Follows
 [sessions.md](sessions.md), [time-tracking.md](time-tracking.md), [away-time.md](away-time.md) and
 [stale-tasks.md](stale-tasks.md). The full set of stories, with mocks, lives outside the repo; this
 keeps the decisions and the story ids the code cites.
@@ -44,10 +45,26 @@ a one-line capture into an unfocused project starts one.
   picked up in it, moved later by the end of the last attention span it owns when the read asks for time
   (`withDurations`). `session.list` carries it (contract 1.26.0); `pm day` prints `9:10 AM – 10:45 AM`.
 
+- **E6 — The Time card opens into sessions.** `TimeSpentItem.sessions`: a project's sessions in the
+  period, oldest first, each with the spans it owns, then the spans in none (`session` nil). A project
+  row's disclosure lists them; the spans stay one level down, for corrections.
+- **E3 — Focused time with no session shows on Day.** `SittingList.unsessioned`, filled when a read asks
+  for time. A single-day list draws each span of a minute or more as a quiet row, "Focused · 12m · no
+  session", whose menu is Count as a Session in its project, Count for another, or Not Work. The Day
+  card now always reads time, for this and for each session's end under its start time; durations are
+  still drawn only with the setting on.
+- **Which session a span belongs to** (`spanOwners`): the latest of its project that had begun by
+  then, while it was still current, meaning its last sign of life (its start, a task finished, dropped or
+  picked up, or a span it already owns) was no more than the 90-minute idle window before. Before
+  this, any later span that day went to it, so a return hours later was counted to a session long cold.
+  Session durations follow the same rule.
+- **D5 on screen:** "Count as a Session", "One Session", and "Session" for an unnamed one replace
+  "Sitting". Settings keys and `pmSitting` keep their names.
+
 ## Build order
 
 1. ✓ A session's end (C2), in `session.list` and `pm day`.
-2. The Time card opens into sessions; time with no session shows on Day (E6, E3).
+2. ✓ The Time card opens into sessions; time with no session shows on Day (E6, E3).
 3. Mark reviews by an event, not only the label (F2).
 4. What counts as a session (A1, A2, A4, H2, and D1, D2), as one change.
 5. End Session's next-step line, and arriving in context (C1, D1 of the stories).

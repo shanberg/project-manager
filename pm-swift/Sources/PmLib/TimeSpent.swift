@@ -37,12 +37,34 @@ public struct TimeSpentItem: Codable, Equatable, Sendable {
     public var done: Int = 0
     public var dropped: Int = 0
     public var picked: Int = 0
+    /// The period's sessions of this project with the spans each owns, oldest first, then the spans
+    /// that fell in none (`session` nil), so the Time card and Day give one answer
+    /// (docs/sessions-and-time.md E6).
+    public var sessions: [TimeSpentSession] = []
 
     public init(projectFolder: String, projectName: String, isArchived: Bool) {
         self.projectFolder = projectFolder
         self.projectName = projectName
         self.isArchived = isArchived
     }
+}
+
+/// One session's part of a project's time, or the time that fell in no session (docs/sessions-and-time.md
+/// E6, E3).
+public struct TimeSpentSession: Codable, Equatable, Sendable {
+    /// The session as a `SessionRef` names it, and its heading's time. All nil for the time in none.
+    public var session: String? = nil
+    public var sessionOrdinal: Int? = nil
+    public var startTime: String? = nil
+    public var startedAt: String? = nil
+    public var endedAt: String? = nil
+    /// What it was about in a line (`sittingLede`). Empty for the time in none.
+    public var lede: String = ""
+    public var seconds: Double = 0
+    /// Its spans, oldest first.
+    public var spans: [AttentionSpan] = []
+
+    public init() {}
 }
 
 /// A period's time, longest first.
@@ -103,6 +125,44 @@ func tallying(spans: [AttentionSpan], sittings: SittingList,
         out.projectIcon = out.projectIcon ?? sitting.projectIcon
         items[sitting.projectFolder] = out
     }
+    // Each project's sessions with their spans, and the spans in none (E6).
+    let owners = spanOwners(sittings, spans: spans)
+    var sessionOf: [Int: TimeSpentSession] = [:]
+    var none: [String: TimeSpentSession] = [:]
+    for (index, sitting) in sittings.sittings.enumerated() {
+        var entry = TimeSpentSession()
+        entry.session = sitting.session
+        entry.sessionOrdinal = sitting.sessionOrdinal
+        entry.startTime = sitting.startTime
+        entry.startedAt = sitting.startedAt
+        entry.lede = sittingLede(name: sitting.name, prose: sitting.prose)
+        sessionOf[index] = entry
+    }
+    for (span, owner) in zip(spans, owners) {
+        if let owner {
+            sessionOf[owner]?.spans.append(span)
+            sessionOf[owner]?.seconds += span.seconds
+        } else {
+            none[span.project, default: TimeSpentSession()].spans.append(span)
+            none[span.project]?.seconds += span.seconds
+        }
+    }
+    let timed = withDurations(sittings, spans: spans)
+    for (index, sitting) in sittings.sittings.enumerated() {
+        guard var entry = sessionOf[index], var out = items[sitting.projectFolder] else { continue }
+        entry.endedAt = timed.sittings[index].endedAt
+        entry.spans.sort { $0.start < $1.start }
+        out.sessions.append(entry)
+        items[sitting.projectFolder] = out
+    }
+    for folder in items.keys {
+        items[folder]?.sessions.sort { ($0.startedAt ?? "") < ($1.startedAt ?? "") }
+        if var rest = none[folder] {
+            rest.spans.sort { $0.start < $1.start }
+            items[folder]?.sessions.append(rest)
+        }
+    }
+
     // A tick from the menubar in a project you never sat down to is still something that got done in
     // the period, and `session.list` hands it over separately for exactly that reason.
     for stray in sittings.elsewhere {
@@ -206,6 +266,13 @@ func agentMoments(around range: DoneRange, now: Date = Date()) -> [AgentMoment] 
     let wide = DoneRange(start: range.start.addingTimeInterval(-AttentionLog.longestAway),
                          end: range.end.addingTimeInterval(AttentionLog.longestAway))
     if let kept = AgentMomentsMemo.lookup(wide, now: now) { return kept }
+    // One walk at a time while the memo is on: cards whose polls land together would otherwise all miss
+    // and all walk every transcript at once, for the same answer (profiled 2026-11-29: three at once).
+    // The ones that waited find the first one's answer.
+    let serial = AgentMomentsMemo.lifetime > 0
+    if serial { AgentMomentsMemo.walking.lock() }
+    defer { if serial { AgentMomentsMemo.walking.unlock() } }
+    if serial, let kept = AgentMomentsMemo.lookup(wide, now: now) { return kept }
     let moments = AgentActivity.moments(in: wide)
     // Only worth reading every notes file's head when there's a folder to place.
     guard !moments.isEmpty, let folders = try? AgentFolders.load() else {
@@ -227,6 +294,8 @@ func agentMoments(around range: DoneRange, now: Date = Date()) -> [AgentMoment] 
 /// times over. Agents' minutes are drawn to the minute, so an answer a few seconds old is as good.
 public enum AgentMomentsMemo {
     private static let lock = NSLock()
+    /// Held for a walk while the memo is on, so concurrent misses make one walk between them.
+    static let walking = NSLock()
     private static var storedLifetime: TimeInterval = 0
     private static var entries: [String: (at: Date, moments: [AgentMoment])] = [:]
 
@@ -331,27 +400,18 @@ public func timeSpent(in range: DoneRange, projects: [String]? = nil, now: Date 
 /// five-hour sitting; four of those hours were spent in other projects, or not at the desk at all. A
 /// sitting is worth the attention that was actually on it.
 ///
-/// The rule for which sitting a span belongs to is the one completions already follow: the latest
-/// sitting of that project that had begun by the moment it started.
+/// Which sitting a span belongs to is `spanOwners`' rule.
 public func withDurations(_ list: SittingList, spans: [AttentionSpan]) -> SittingList {
     var out = list
-    // Each project's sittings, newest first, with the moment each began.
-    var starts: [String: [(index: Int, at: Date)]] = [:]
-    for (index, sitting) in out.sittings.enumerated() {
-        guard let at = sitting.startedAt.flatMap(DoneLog.date) else { continue }
-        starts[sitting.projectFolder, default: []].append((index, at))
-    }
-    for key in starts.keys { starts[key]?.sort { $0.at > $1.at } }
-
     var seconds: [Int: Double] = [:]
     var lastEnd: [Int: Date] = [:]
-    for span in spans {
-        guard let start = span.startDate,
-              // Newest first, so the first that had begun by then is the latest that had.
-              let home = starts[span.project]?.first(where: { $0.at <= start }) else { continue }
-        seconds[home.index, default: 0] += span.seconds
-        if let end = span.endDate { lastEnd[home.index] = max(lastEnd[home.index] ?? end, end) }
+    var unowned: [AttentionSpan] = []
+    for (span, home) in zip(spans, spanOwners(list, spans: spans)) {
+        guard let home else { unowned.append(span); continue }
+        seconds[home, default: 0] += span.seconds
+        if let end = span.endDate { lastEnd[home] = max(lastEnd[home] ?? end, end) }
     }
+    out.unsessioned = unowned
     for (index, total) in seconds { out.sittings[index].seconds = total }
     // A sitting ends at its last sign of life: the later of its last span and the last thing that
     // happened in it (docs/sessions-and-time.md C2).
@@ -360,4 +420,40 @@ public func withDurations(_ list: SittingList, spans: [AttentionSpan]) -> Sittin
         out.sittings[index].endedAt = DoneLog.timestamp(max(written ?? end, end))
     }
     return out
+}
+
+/// The sitting each span belongs to, by index into `list.sittings`, or nil for a span in none.
+///
+/// The latest sitting of its project that had begun by the moment the span started, **while that
+/// sitting was still current**: its last sign of life (its start, a task finished, dropped or picked up
+/// in it, or the end of a span it already owns) no more than `sessionIdleWindow` before. Attention keeps
+/// a session going as writes do (docs/sessions-and-time.md D1), and a span that comes back to a project
+/// hours after its session went cold is time in no session, which Day offers to make one (E3). Untimed
+/// sittings own nothing, as before. Pure.
+public func spanOwners(_ list: SittingList, spans: [AttentionSpan]) -> [Int?] {
+    struct Home { let index: Int; let start: Date; let signs: [Date] }
+    var homes: [String: [Home]] = [:]
+    for (index, sitting) in list.sittings.enumerated() {
+        guard let start = sitting.startedAt.flatMap(DoneLog.date) else { continue }
+        let signs = (sitting.finished + sitting.dropped + sitting.picked)
+            .compactMap { $0.at.flatMap(DoneLog.date) }.filter { $0 >= start }.sorted()
+        homes[sitting.projectFolder, default: []].append(Home(index: index, start: start, signs: signs))
+    }
+    for key in homes.keys { homes[key]?.sort { $0.start > $1.start } }
+
+    var owners = [Int?](repeating: nil, count: spans.count)
+    var spanEnds: [Int: Date] = [:]
+    let order = spans.indices.sorted { (spans[$0].startDate ?? .distantPast) < (spans[$1].startDate ?? .distantPast) }
+    for i in order {
+        let span = spans[i]
+        // Newest first, so the first that had begun by then is the latest that had.
+        guard let start = span.startDate,
+              let home = homes[span.project]?.first(where: { $0.start <= start }) else { continue }
+        let seen = ([home.start, spanEnds[home.index]].compactMap { $0 }
+                    + home.signs.filter { $0 <= start }).max() ?? home.start
+        guard start.timeIntervalSince(seen) <= sessionIdleWindow else { continue }
+        owners[i] = home.index
+        if let end = span.endDate { spanEnds[home.index] = max(spanEnds[home.index] ?? end, end) }
+    }
+    return owners
 }
