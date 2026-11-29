@@ -414,4 +414,43 @@ final class SittingListTests: XCTestCase {
         XCTAssertEqual(afternoon.endedAt, DoneLog.timestamp(moment(18, 16)),
                        "A tick after the last span is later still, and wins")
     }
+
+    // MARK: Time in no session (docs/sessions-and-time.md E3, E6)
+
+    private func span(_ from: Date, _ to: Date, project: String = "W-1 Redesign") -> AttentionSpan {
+        AttentionSpan(project: project, key: "k", task: nil, start: from, end: to, basis: .measured)
+    }
+
+    /// A span belongs to a session only while it's current: back hours after it went cold is in none.
+    func testASpanLongAfterTheSessionWentColdIsInNoSession() throws {
+        let day = try list(twoSittings, in: range(18))
+        let spans = [span(moment(18, 9, 10), moment(18, 10, 45)),   // the morning's
+                     span(moment(18, 12, 30), moment(18, 12, 50)),  // 105 min after its last sign
+                     span(moment(18, 11, 40), moment(18, 12, 0)),   // 55 min after: still the morning's
+                     span(moment(18, 14, 20), moment(18, 15, 30)),  // the afternoon's
+                     span(moment(18, 8, 0), moment(18, 8, 30))]     // before any session began
+        let owners = spanOwners(day, spans: spans)
+        let morning = try XCTUnwrap(day.sittings.firstIndex { $0.startTime == "9:10 AM" })
+        let afternoon = try XCTUnwrap(day.sittings.firstIndex { $0.startTime == "2:15 PM" })
+        XCTAssertEqual(owners, [morning, morning, morning, afternoon, nil],
+                       "The 11:40 span keeps the morning going, so 12:30 is within its window")
+        let cold = spanOwners(day, spans: [spans[0], spans[1]])
+        XCTAssertEqual(cold, [morning, nil], "Without the 11:40 span, 12:30 is past the window")
+        XCTAssertEqual(withDurations(day, spans: [spans[0], spans[1]]).unsessioned, [spans[1]])
+    }
+
+    /// The Time card's project row opens into its sessions, oldest first, then the time in none.
+    func testTheReportGroupsAProjectsSpansBySession() throws {
+        let day = try list(twoSittings, in: range(18))
+        let report = tallying(spans: [span(moment(18, 9, 10), moment(18, 10, 45)),
+                                      span(moment(18, 12, 30), moment(18, 12, 50)),
+                                      span(moment(18, 14, 20), moment(18, 15, 30))],
+                              sittings: day, named: [:])
+        let item = try XCTUnwrap(report.projects.first)
+        XCTAssertEqual(item.sessions.map(\.startTime), ["9:10 AM", "2:15 PM", nil])
+        XCTAssertEqual(item.sessions.map { Int($0.seconds / 60) }, [95, 70, 20])
+        XCTAssertEqual(item.sessions[0].endedAt, DoneLog.timestamp(moment(18, 10, 45)))
+        XCTAssertEqual(item.sessions[1].lede, "Afternoon")
+        XCTAssertNil(item.sessions[2].session, "The time in no session comes last")
+    }
 }

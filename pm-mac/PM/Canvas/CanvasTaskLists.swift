@@ -409,11 +409,11 @@ struct CanvasTimeAnswers: Equatable {
 
     var notWorkTitle: String { count > 1 ? "Mark \(count) as Not Work" : "Not Work" }
 
-    /// "Count as a Sitting in Website".
-    func sittingTitle(for title: String) -> String { "Count as a Sitting in \(title)" }
+    /// "Count as a Session in Website".
+    func sittingTitle(for title: String) -> String { "Count as a Session in \(title)" }
 
     /// The Edit menu's name for the answer, for ⌘Z.
     static func undoName(notWork: Bool, sitting: Bool = false) -> String {
-        notWork ? "Mark Not Work" : sitting ? "Count as a Sitting" : "Count Time"
+        notWork ? "Mark Not Work" : sitting ? "Count as a Session" : "Count Time"
     }
 }

@@ -75,7 +75,7 @@ enum CanvasCardShows: String, CaseIterable, Equatable {
         case .current: return "Current"
         case .tasks: return "Tasks"
         case .brief: return "Brief"
-        case .sitting: return "One Sitting"
+        case .sitting: return "One Session"
         }
     }
 

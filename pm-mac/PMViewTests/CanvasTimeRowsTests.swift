@@ -172,7 +172,7 @@ final class CanvasTimeRowsTests: XCTestCase {
         XCTAssertEqual(answers.suggested, "H-4")
         XCTAssertTrue(answers.projects.contains("H-4"))
         XCTAssertTrue(answers.canBeSitting)
-        XCTAssertEqual(answers.sittingTitle(for: "Carmody"), "Count as a Sitting in Carmody")
+        XCTAssertEqual(answers.sittingTitle(for: "Carmody"), "Count as a Session in Carmody")
     }
 
     func testAwaysWhoseEvidenceAgreesShareTheSuggestion() {
@@ -190,7 +190,7 @@ final class CanvasTimeRowsTests: XCTestCase {
 
     func testOnlyAnAwayCanBeASitting() {
         XCTAssertFalse(CanvasTimeAnswers.offered(for: [span("W-1", 0)], candidates: ["W-2"]).canBeSitting)
-        XCTAssertEqual(CanvasTimeAnswers.undoName(notWork: false, sitting: true), "Count as a Sitting")
+        XCTAssertEqual(CanvasTimeAnswers.undoName(notWork: false, sitting: true), "Count as a Session")
     }
 
     /// Another project's link in front during the spans: that project is suggested for them.

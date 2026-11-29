@@ -180,8 +180,20 @@ struct CanvasTimeCard: View {
                         ForEach(tracked, id: \.projectFolder) { project in
                             row(project, among: tracked)
                             if expanded.contains(project.projectFolder) {
-                                ForEach(project.spans.map(CanvasTimeStretch.span), id: \.key) { span in
-                                    stretchRow(span).padding(.leading, 18 * zoom)
+                                // Its sessions, each with the spans it owns, then the time in none
+                                // (docs/sessions-and-time.md E6). A report from before sessions came
+                                // with it has the spans alone.
+                                if project.sessions.isEmpty {
+                                    ForEach(project.spans.map(CanvasTimeStretch.span), id: \.key) { span in
+                                        stretchRow(span).padding(.leading, 18 * zoom)
+                                    }
+                                } else {
+                                    ForEach(Array(project.sessions.enumerated()), id: \.offset) { _, session in
+                                        sessionRow(session).padding(.leading, 18 * zoom)
+                                        ForEach(session.spans.map(CanvasTimeStretch.span), id: \.key) { span in
+                                            stretchRow(span).padding(.leading, 30 * zoom)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -224,6 +236,40 @@ struct CanvasTimeCard: View {
         }
     }
 
+    /// A session under its project: when it ran, what it was about, and how long. Not selectable: its
+    /// spans under it are what can be answered for.
+    private func sessionRow(_ session: TimeSpentSession) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(sessionLabel(session))
+                .font(.system(size: 11.5 * zoom, weight: .medium))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if session.seconds > 0 {
+                Text(durationLabel(session.seconds))
+                    .font(.system(size: 11 * zoom, weight: .medium).monospacedDigit())
+                    .fixedSize()
+            }
+        }
+        .foregroundStyle(session.session == nil ? HierarchicalShapeStyle.secondary : .primary)
+        .padding(.top, 4)
+        .padding(.bottom, 1)
+        .padding(.horizontal, 6)
+    }
+
+    /// "9:10 – 10:45 AM · Week in review", or "No Session" for the time in none.
+    private func sessionLabel(_ session: TimeSpentSession) -> String {
+        guard session.session != nil else { return "No Session" }
+        var when = session.startTime ?? "Earlier"
+        if let from = session.startedAt.flatMap(DoneLog.date), let to = session.endedAt.flatMap(DoneLog.date),
+           to.timeIntervalSince(from) >= 60 {
+            let formatter = DateIntervalFormatter()
+            formatter.timeStyle = .short
+            formatter.dateStyle = .none
+            when = formatter.string(from: from, to: to)
+        }
+        return session.lede.isEmpty ? when : "\(when) · \(session.lede.components(separatedBy: "\n").first ?? "")"
+    }
+
     /// Opens a project row onto the spans its time is made of, which are what can be moved.
     @ViewBuilder private func disclosure(_ project: TimeSpentItem) -> some View {
         let open = expanded.contains(project.projectFolder)
@@ -241,7 +287,7 @@ struct CanvasTimeCard: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(open ? "Hide spans" : "Show spans")
+            .accessibilityLabel(open ? "Hide Sessions" : "Show Sessions")
         }
     }
 
@@ -362,7 +408,10 @@ struct CanvasTimeCard: View {
         guard let report = model.report else { return [] }
         let spans = CanvasTimeRows.split(report).tracked
             .filter { expanded.contains($0.projectFolder) }
-            .flatMap { $0.spans.map(CanvasTimeStretch.span) }
+            .flatMap { project in
+                (project.sessions.isEmpty ? project.spans : project.sessions.flatMap(\.spans))
+                    .map(CanvasTimeStretch.span)
+            }
         return spans + (recentAways + (showsOlder ? olderAways : [])).map(CanvasTimeStretch.away)
     }
 
