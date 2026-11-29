@@ -65,6 +65,12 @@ a one-line capture into an unfocused project starts one.
 - **D2 — Headed when you sat down:** a session a write starts is headed with the start of the run of
   attention it continues (spans no more than the idle window apart), that day, read from the log's last
   six hours and passed down as `SessionAttention.headingTime`. New Session is headed now.
+- **A4 / H2 — A write no attention was on is a line, not a session** (`SittingEntry.kind`,
+  `markingKinds`, contract 1.27.0). On a day the attention log recorded anything, a sitting that owns no
+  span is `agent` when every journal write to it came from `mcp`, and `capture` otherwise. Day draws it
+  as one line with a Capture or Agent tag and no end or duration; `pm day` adds `(capture)` or `(agent)`.
+  Nothing is stored: the write still lands in the current session as before, and focusing the project
+  afterwards makes it an ordinary one.
 - **D5 on screen:** "Count as a Session", "One Session", and "Session" for an unnamed one replace
   "Sitting". Settings keys and `pmSitting` keep their names.
 
@@ -73,7 +79,7 @@ a one-line capture into an unfocused project starts one.
 1. ✓ A session's end (C2), in `session.list` and `pm day`.
 2. ✓ The Time card opens into sessions; time with no session shows on Day (E6, E3).
 3. ✓ Mark reviews by more than the label (F2): built in #25 as a line a finished review writes in its notes (`ProjectReview.wasReview`).
-4. ✓ Attention keeps a session current, and a session a write starts is headed with when that attention began (A2, D1, D2). A1's focused time with no session already shows on Day (E3); A4 (captures) and H2 (agent writes) follow as reading rules on Day.
+4. ✓ Attention keeps a session current, and a session a write starts is headed with when that attention began (A2, D1, D2). A1's focused time with no session already shows on Day (E3). Captures and agent writes are a line on Day (A4, H2).
 5. End Session's next-step line, and arriving in context (C1, D1 of the stories).
 6. One Tend list (G1, G3).
 7. Write in Session and New Session, meetings, and the rest (A3, A5, B1, C3, E5).

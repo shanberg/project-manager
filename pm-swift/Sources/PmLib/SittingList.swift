@@ -77,6 +77,17 @@ public struct SittingEntry: Codable, Equatable {
     /// `counted` answer for this project began in the minute its heading names. Nil otherwise, so a
     /// sitting written before this decodes as it always did.
     public var counted: Bool? = nil
+    /// What kind of sitting it was, when it wasn't one you sat down to (docs/sessions-and-time.md A4,
+    /// H2): a write with no attention behind it. Filled only when a read asks for time, on a day the
+    /// attention log watched; nil for an ordinary sitting.
+    public var kind: Kind? = nil
+
+    public enum Kind: String, Codable, Sendable {
+        /// Written into without the project ever having your attention: a quick capture.
+        case capture
+        /// Written into only by an agent (`mcp`), with no attention of yours behind it.
+        case agent
+    }
 }
 
 /// A span's sittings, newest day first and in time order within a day, and the completions that fell
@@ -391,7 +402,35 @@ public func sessionList(in range: DoneRange, projects: [String]? = nil, now: Dat
     guard time, let spans = try? attentionSpans(in: range, projects: projects, now: now) else {
         return sorted
     }
-    return withDurations(sorted, spans: spans)
+    return markingKinds(withDurations(sorted, spans: spans), spans: spans,
+                        journal: ApiJournal.entries(limit: 0))
+}
+
+/// `list` with each sitting no attention was on marked as a capture or an agent's (A4, H2): it owns no
+/// span (`withDurations` gave it no duration), and the log watched its day — some project had a span
+/// then, so silence means nobody was at this one rather than that nothing was recording. Agent when
+/// every journal write to it came from `mcp`; a capture otherwise. Pure.
+public func markingKinds(_ list: SittingList, spans: [AttentionSpan], journal: [JournalEntry]) -> SittingList {
+    let watched = Set(spans.compactMap { $0.startDate.map { isoDay($0) } })
+    guard !watched.isEmpty else { return list }
+    var out = list
+    for i in out.sittings.indices {
+        let sitting = out.sittings[i]
+        guard sitting.seconds == nil, sitting.counted != true,
+              let start = sitting.startedAt.flatMap(DoneLog.date),
+              watched.contains(isoDay(start)) else { continue }
+        let until = (sitting.endedAt.flatMap(DoneLog.date) ?? start).addingTimeInterval(sessionIdleWindow)
+        let sources = journal.compactMap { entry -> String? in
+            guard let project = entry.project,
+                  (project as NSString).lastPathComponent == sitting.projectFolder,
+                  let at = DoneLog.date(entry.at), at >= start.addingTimeInterval(-60), at <= until,
+                  entry.changed.contains(where: { $0.ref?.session == sitting.session }) || entry.changed.isEmpty
+            else { return nil }
+            return entry.source
+        }
+        out.sittings[i].kind = !sources.isEmpty && sources.allSatisfy({ $0 == "mcp" }) ? .agent : .capture
+    }
+    return out
 }
 
 /// `list` with each sitting that stands for a counted away marked so: a standing `counted` answer for
