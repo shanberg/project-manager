@@ -364,11 +364,52 @@ public enum AttentionLog {
             .filter { DoneLog.date($0.at).map { $0 >= cutoff } ?? false }
     }
 
+    /// Every event in the log, oldest first.
+    ///
+    /// **Parsed once per version of the file.** The log is never pruned (about 4,000 lines and 1 MB by
+    /// November 2026), and Folio's Day and Time cards each asked for all of it every 20 seconds —
+    /// decoding every line with `JSONDecoder` each time. Profiled 2026-11-29: that decode was a large
+    /// part of five card queues pinned at 100% while Folio sat idle in the background. The file only
+    /// changes by being appended to or replaced, so its inode, size and modification time say whether
+    /// the last parse still holds; a `stat` is all a repeat costs.
     public static func events() -> [AttentionEvent] {
-        guard let text = try? String(contentsOfFile: logPath, encoding: .utf8) else { return [] }
+        let path = logPath
+        var info = stat()
+        guard stat(path, &info) == 0 else { return [] }
+        let version = ParsedLog.Version(path: path, inode: UInt64(info.st_ino), size: Int64(info.st_size),
+                                        modified: info.st_mtimespec.tv_sec, nanos: info.st_mtimespec.tv_nsec)
+        if let kept = ParsedLog.lookup(version) { return kept }
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return [] }
         let decoder = JSONDecoder()
-        return text.split(separator: "\n")
+        let events = text.split(separator: "\n")
             .compactMap { try? decoder.decode(AttentionEvent.self, from: Data($0.utf8)) }
+        ParsedLog.keep(events, for: version)
+        return events
+    }
+
+    /// The last full parse of the log, and the version of the file it was made from.
+    enum ParsedLog {
+        struct Version: Equatable {
+            let path: String
+            let inode: UInt64
+            let size: Int64
+            let modified: Int
+            let nanos: Int
+        }
+
+        private static let lock = NSLock()
+        private static var kept: (version: Version, events: [AttentionEvent])?
+
+        static func lookup(_ version: Version) -> [AttentionEvent]? {
+            lock.lock(); defer { lock.unlock() }
+            guard let kept, kept.version == version else { return nil }
+            return kept.events
+        }
+
+        static func keep(_ events: [AttentionEvent], for version: Version) {
+            lock.lock(); defer { lock.unlock() }
+            kept = (version, events)
+        }
     }
 
     // MARK: The derivation
@@ -704,6 +745,13 @@ public enum AttentionLog {
     /// filtered by length: two short gaps can join into one long enough to ask about.
     static func awayCandidates(_ edges: [Edge], agent: [AgentMoment],
                                calendar: [ProjectEvent] = []) -> [AwayCandidate] {
+        // Sorted by minute, so each gap finds its own minutes by a binary search rather than a pass over
+        // every one. The log's gaps go back to its first line and the moments cover the range asked
+        // about, so a pass per gap was gaps × moments — most of the cost of an idle Day card (2026-11-29).
+        let agent = zip(agent, agent.dropFirst()).allSatisfy({ $0.minute <= $1.minute })
+            ? agent : agent.enumerated().sorted {
+                $0.element.minute != $1.element.minute ? $0.element.minute < $1.element.minute : $0.offset < $1.offset
+            }.map(\.element)
         var out: [AwayCandidate] = []
         for gap in gaps(edges) where !gap.isQuiet && !gap.elsewhere {
             let next = candidate(from: gap.from, to: gap.to, project: gap.project, key: gap.key,
@@ -727,7 +775,7 @@ public enum AttentionLog {
         var minutes: [String: (project: String?, count: Int)] = [:]
         // Per project too, as a set: a minute busy in two of one project's folders is one minute of it.
         var byProject: [String: Set<Date>] = [:]
-        for moment in agent where moment.minute.addingTimeInterval(60) > from && moment.minute < to {
+        for moment in agentMoments(sorted: agent, from: from, to: to) {
             minutes[moment.folder, default: (moment.project, 0)].count += 1
             if let project = moment.project { byProject[project, default: []].insert(moment.minute) }
         }
@@ -754,6 +802,20 @@ public enum AttentionLog {
         return AwayCandidate(from: from, to: to, project: project, key: key, why: why,
                              evidence: meetings + agentEvidence, suggested: meeting ?? agentSuggested,
                              agentSuggested: agentSuggested)
+    }
+
+    /// The moments of `agent`, sorted by minute, any of whose minute falls inside `from`..<`to`.
+    static func agentMoments(sorted agent: [AgentMoment], from: Date, to: Date) -> ArraySlice<AgentMoment> {
+        let earliest = from.addingTimeInterval(-60)
+        // The first moment whose minute ends after `from`: minute + 60 > from, so minute > from - 60.
+        var lo = agent.startIndex, hi = agent.endIndex
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if agent[mid].minute > earliest { hi = mid } else { lo = mid + 1 }
+        }
+        var end = lo
+        while end < agent.endIndex, agent[end].minute < to { end += 1 }
+        return agent[lo..<end]
     }
 
     /// Busy minutes an agent needs in a stretch this long to say whose it was (`agentCoverage`).
