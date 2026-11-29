@@ -1355,6 +1355,45 @@ final class SpaceFrame {
         }
     }
 
+    // MARK: Folders
+
+    /// Move to Folder ▸: cards to the end of a folder, as a drop on its last slot would put them. With
+    /// the board gone, the sidebar's folders are how cards are grouped (2026-11-29).
+    func moveToFolder(_ ids: [String], _ folder: String) {
+        let inPinned = pinned.folders.contains { $0.id == folder }
+        guard inPinned || today.folders.contains(where: { $0.id == folder }) else { return }
+        let list: SpaceCardMarks.List = inPinned ? .pinned(folder: folder) : .today(folder: folder)
+        let members = members(of: list)
+        let moving = ids.filter { !members.contains($0) && store.document.node(id: $0) != nil }
+        guard !moving.isEmpty else { return }
+        picked = []
+        store.change(moving.count > 1 ? "Move \(moving.count) Cards to Folder" : "Move Card to Folder") { doc in
+            SpaceCardMarks.move(moving, to: list, at: members.count, members: members, in: &doc)
+        }
+        // Into Today / Cards is out of the layouts, as a drop there is: an unpinned card has one home.
+        if case .today = list {
+            let layouts = Set(moving.flatMap { id in layoutCardsNow.filter { $0.cards.contains(id) }.map(\.name) })
+            for name in layouts { removeFromLayout(moving, name) }
+        }
+        closedFolders.remove(folder)
+        refresh()
+    }
+
+    /// New Folder from these cards: a folder made and the cards moved into it, as one ⌘Z, its name
+    /// up for typing.
+    func newFolder(with ids: [String]) {
+        let folder = CanvasNode(content: .group(label: "New Folder", background: nil, backgroundStyle: nil),
+                                frame: newCardFrame(width: 600, height: 400))
+        let undo = store.undoManager
+        undo.beginUndoGrouping()
+        store.change("New Folder") { $0.nodes.append(folder) }
+        refresh()
+        moveToFolder(ids, folder.id)
+        undo.endUndoGrouping()
+        undo.setActionName("New Folder")
+        renamingFolder = folder.id
+    }
+
     /// Files from Finder (or any app) let go in the sidebar: a file card each, in the list at `spot`'s
     /// slot in the order dropped, or into the workspace a row was dropped on; the last one shown. Files
     /// outside the vault ask Copy In / Point At It first, as a drop on the board does. One undo step.
@@ -2496,6 +2535,7 @@ struct SpaceFrameSidebar: View {
             Button(frame.isSpace ? "Move to Today" : "Move to Cards") { frame.moveToList([row.id]) }
         }
         Button("Open Beside") { frame.tileBeside(row.id) }
+        folderMenu([row.id], title: "Move to Folder")
         Divider()
         Button("Rename\u{2026}") { renamingCard = row.id }
         if row.renamed {
@@ -2526,6 +2566,19 @@ struct SpaceFrameSidebar: View {
         }
     }
 
+    /// Move to Folder ▸: every folder in the sidebar, then New Folder.
+    @ViewBuilder
+    private func folderMenu(_ ids: [String], title: String) -> some View {
+        let folders = frame.pinned.folders + frame.today.folders
+        Menu(title) {
+            ForEach(folders) { folder in
+                Button(folder.label) { frame.moveToFolder(ids, folder.id) }
+            }
+            if !folders.isEmpty { Divider() }
+            Button("New Folder") { frame.newFolder(with: ids) }
+        }
+    }
+
     @ViewBuilder
     private func bulkMenu(_ targets: [SpaceFrame.Row]) -> some View {
         let ids = targets.map(\.id)
@@ -2536,6 +2589,7 @@ struct SpaceFrameSidebar: View {
             frame.setFavorite(ids, !allFavourite)
         }
         Button("New Layout from \(n) Cards") { frame.tileAsLayout(ids) }
+        folderMenu(ids, title: "Move \(n) to Folder")
         Divider()
         if targets.contains(where: { $0.host != nil }) {
             Button("Copy \(targets.filter { $0.host != nil }.count) Addresses") { frame.copyAddresses(ids) }

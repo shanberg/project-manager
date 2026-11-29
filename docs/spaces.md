@@ -78,6 +78,7 @@ Decided 2026-11-04 in `.claude/mocks/folio-space-frame.html`. Built for spaces t
 - Sidebar, top to bottom: the address; the filter field; favourites as icons; Pinned; Today (spaces only), with New Tab.
 - The board is not a row (2026-11-28). Go ▸ Canvas (⌥⌘C) shows it, in a space's window as in a project's; on it, a Board row is listed (lit, with the card count) to say where you are, and goes when you leave. Was: a Board row, always, under the address. The sidebar is the way in: the free canvas is kept, as one way to look at the same cards, not the place you go to find them.
 - A row is a card: web, folder, file, note, view. Frames on the board are folders in the sidebar.
+- Folders are how cards are grouped now the board isn't shown (2026-11-29): Move to Folder ▸ on a row's menu (Move N to Folder ▸ on picked rows) lists every folder, then New Folder, which makes one from those cards in one ⌘Z with its name up for typing (`SpaceFrame.moveToFolder`, `newFolder(with:)`). One level: a folder doesn't hold folders.
 - Named workspaces are rows among Pinned, led by a drawing of the layout: its columns and tiles, a web card's tile in its site's hue (`LayoutShapeGlyph`).
 - Pinned and favourite are marks on the card, stored on the node (`pm*` keys), so the board stays the one record. The rest of a space's cards are Today; they stay until closed.
 - Clicking a card that isn't showing, and that no layout holds, replaces the tile you're in, as Arc. In a named workspace of several tiles, that leaves the workspace for the card on its own.
