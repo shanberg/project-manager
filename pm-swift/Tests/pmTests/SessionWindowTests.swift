@@ -226,7 +226,7 @@ final class SessionAttentionTests: XCTestCase {
 
     /// Spans close enough together are one run of attention, begun at the first of them.
     func testARunOfSpansBeganAtItsFirst() {
-        let spans = [span("W-1", from: -5 * 3600, to: -4 * 3600),       // too long before the rest
+        let spans = [span("W-1", from: -6 * 3600, to: -5 * 3600),       // two hours before the rest: too long
                      span("W-1", from: -3 * 3600, to: -2 * 3600),
                      span("Other", from: -2 * 3600, to: -1.5 * 3600),
                      span("W-1", from: -1.5 * 3600, to: -60)]
