@@ -1123,6 +1123,15 @@ extension CanvasBoardView {
         if spaceHeld || spaceGrab != nil {
             return (spaceGrab == nil ? NSCursor.openHand : NSCursor.closedHand).set()
         }
+        // Under a view laid over the board that sets its own pointer — the sidebar's edge handle,
+        // which reaches over the leading tile — the pointer is that view's. The board's tracking area
+        // still sees the pointer there, and an arrow set on every mouse-moved against the handle's
+        // column-resize cursor rect is the pointer flickering between the two (2026-11-29).
+        if let window, CursorHandover.ownedElsewhere(at: window.mouseLocationOutsideOfEventStream,
+                                                     in: window, board: self) {
+            cursorOwner = nil
+            return
+        }
         // A tile's grip lies over its card, so it is asked before the card is: over the grip, the press
         // is the tile's.
         if isTiled, let position = window?.mouseLocationOutsideOfEventStream,
