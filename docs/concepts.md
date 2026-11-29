@@ -186,7 +186,7 @@ Also called a *sitting* in the app. ([sessions.md](sessions.md), [tile-sessions.
   - Board search matches what doc cards say.
   - The sidebar's filter (⌥⌘F) matches the same, and is the way to find a card: the board is no longer a sidebar row, only Go ▸ Canvas (2026-11-28; [spaces.md](spaces.md) § Filtering the sidebar).
   - Text cards remain for view cards (`pmView`) and when `docs/` can't be written.
-- Lenses: Board, List, Grid (⌥⌘1–3), remembered per canvas on this Mac. Sorted by reading order, file, name or kind.
+- Lenses (List, Grid, ⌥⌘1–3), picking on the board (⌥B), the peek, the crossing's pose and Tidy Up were removed 2026-11-29. The sidebar and its filter are the list now.
 - View cards: a text card with `pmView` — `day`, `waiting`, `search`, `leftovers`, `coming-up`, `projects`, `time` — plus `pmProjects`, `pmPeriod`, `pmQuery`, `pmLayout`. What a view shows is never written to the file. ([views.md](views.md))
 - Project card presets (`pmShows`): everything, current, tasks, brief, sitting.
 - Inbox frame: marked `pmRole: "inbox"`. Cards added without a place go here (`card.add`, Services).

@@ -168,10 +168,7 @@ final class SpaceFrame {
         defer { if filterResult != nil { refilter() } }
         let document = store.document
         let board = self.board
-        // A canvas posing in the tiles of the layout it takes over from (`poseAsTiling`) isn't tiled:
-        // read as a tiling with no name, it would unlight Board and light that layout's cards for the
-        // frames before it leaves them.
-        let tiledNow = board?.isTiled == true && board?.isPosedAsTiling != true
+        let tiledNow = board?.isTiled == true
         let tiled = tiledNow ? Set(board?.tiling?.ids ?? []) : []
         let front = (tiledNow ? board?.focusedTile : nil) ?? (tiled.count == 1 ? tiled.first : nil)
         if let front, recentFronts.first != front {
@@ -629,7 +626,7 @@ final class SpaceFrame {
             || !CanvasWorkspaces.names(holdingAnyOf: [id], of: canvas).isEmpty
         guard inLayout else { return show(id) }
         // From a layout's own tab, leave for the board's tab; from the board, `alone` does the rest.
-        if board.workspaceName != nil || split.canvasPane?.focus != .whole { split.goToCanvas(crossing: false) }
+        if board.workspaceName != nil || split.canvasPane?.focus != .whole { split.goToCanvas() }
         guard let canvasBoard = self.board else { return }
         alone(id, on: canvasBoard)
         refresh()
@@ -666,7 +663,7 @@ final class SpaceFrame {
         // Anywhere else replaces the tile you're in. In a named workspace, that's leaving it for the
         // card on its own, on the board's own tab.
         if board.workspaceName != nil || split.canvasPane?.focus != .whole {
-            split.goToCanvas(crossing: false)
+            split.goToCanvas()
             guard let canvasBoard = self.board else { return }
             alone(id, on: canvasBoard)
             return refresh()

@@ -315,22 +315,6 @@ extension CanvasBoardView {
                at: nil, actionName: "Duplicate", offsetBy: 24)
     }
 
-    // MARK: Tidying
-
-    /// Tidy Up (backlog 7): the selection, or the cards in a lone frame, laid out as a clean grid in
-    /// one undoable change — see `CanvasTidy`. Already tidy is not an error, so it does nothing quietly.
-    @objc func tidyUp(_ sender: Any?) {
-        guard !isTiled, let plan = CanvasTidy.plan(selection, in: document) else { return NSSound.beep() }
-        guard !plan.isEmpty else { return }
-        store.change("Tidy Up") { doc in
-            for index in doc.nodes.indices {
-                if let frame = plan[doc.nodes[index].id] { doc.nodes[index].frame = frame }
-            }
-        }
-    }
-
-    var canTidy: Bool { !isTiled && CanvasTidy.plan(selection, in: document) != nil }
-
     // MARK: Sizing
 
     /// Size ▸ a proportion (backlog 27): each selected card at `CanvasCardSize.ratios[tag]`, its width
@@ -496,8 +480,6 @@ extension CanvasBoardView {
     // MARK: The right-click menu
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        // Picking cards on the board, a click is a pick and nothing else — including this one.
-        guard !isPicking else { return nil }
         let where_ = canvasPoint(convert(event.locationInWindow, from: nil))
         let menu = NSMenu()
         // Where a "Paste" or a "New Card" from this menu should land. Kept because the menu is
@@ -952,7 +934,7 @@ extension CanvasBoardView {
     /// What every card answers to, whatever it is, in the template's order: Edit, Share, then the
     /// arrangement. Delete follows from the caller, last.
     private func addCommonCommands(_ menu: NSMenu, includingTiling: Bool, includingShare: Bool = true) {
-        // Every edit is out while tiled (Tidy Up and Size included), so the block and its separator go.
+        // Every edit is out while tiled (Size included), so the block and its separator go.
         if !isTiled {
             menu.addItem(.separator())
             // Display, not dispatch: only the main menu is searched for key equivalents, so nothing
@@ -960,7 +942,6 @@ extension CanvasBoardView {
             key(add(menu, "Cut", #selector(cut(_:))), "x")
             key(add(menu, "Copy", #selector(copy(_:))), "c")
             key(add(menu, "Duplicate", #selector(duplicate(_:))), "d")
-            if canTidy { key(add(menu, "Tidy Up", #selector(tidyUp(_:))), "t", modifiers: [.control, .option]) }
             if canSize {
                 let size = Self.sizeMenu()
                 size.items.forEach { $0.target = self }
@@ -1687,12 +1668,6 @@ extension CanvasBoardView {
     /// Make the right-clicked tile the master. `promoteTile` is the same command with no pointer
     /// behind it — the difference between a contextual menu, which is about the thing you pointed at,
     /// and the menu bar, which can only be about the thing that is focused.
-    /// ⌥B, in the menus: the board, to pick the workspace's cards on — or, while there, the way back.
-    @objc func pickCardsOnBoard(_ sender: Any?) { togglePicking() }
-
-    /// What that command is called: which way it goes.
-    var pickCardsTitle: String { isPicking ? "Back to Layout" : "Pick Cards on Canvas" }
-
     /// A tile's tabs down its side or across its top — one checked item rather than two, since it is a
     /// setting of the tile's and a check says which it has.
     /// Where a tile's tabs sit, as two pictures. Ticked by validation — see `setMenuTabsOnSide`.
@@ -3304,8 +3279,6 @@ extension CanvasBoardView: NSUserInterfaceValidations {
             // Not while tiled: a tiled view is a way of looking, and cutting a card out of one would be
             // editing the board through a lens that has moved everything.
             return !selection.isEmpty && !isTiled
-        case #selector(tidyUp(_:)):
-            return canTidy
         case #selector(setCardRatio(_:)):
             guard canSize, CanvasCardSize.ratios.indices.contains(item.tag) else { return false }
             (item as? NSMenuItem)?.state = CanvasCardSize.all(selectedFrames, at: CanvasCardSize.ratios[item.tag])
@@ -3328,9 +3301,6 @@ extension CanvasBoardView: NSUserInterfaceValidations {
         case #selector(addExistingCard(_:)):
             guard let id = (item as? NSMenuItem)?.representedObject as? String else { return false }
             return tiling.map { !$0.cards.contains(id) } ?? false
-        case #selector(pickCardsOnBoard(_:)):
-            (item as? NSMenuItem)?.title = pickCardsTitle
-            return isTiled
         case #selector(setShowsPreset(_:)):
             // Every preset is available on every project card. The old menu had two items that could
             // do nothing from where you were standing and had to be dimmed to say so; naming the four

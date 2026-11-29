@@ -134,7 +134,6 @@ final class CanvasOverlayView: NSView {
         drawTileMark(board, scale)
         drawNarrowPages(board, scale)
         drawCarried(board, scale)
-        drawPicker(board, scale)
         drawMarquee(board, scale)
         drawLinkReorder(board, scale)
     }
@@ -159,72 +158,6 @@ final class CanvasOverlayView: NSView {
         let line = NSRect(x: left - 4 / scale, y: y - 1 / scale, width: right - left + 8 / scale, height: 2 / scale)
         accent.setFill()
         NSBezierPath(roundedRect: line, xRadius: 1 / scale, yRadius: 1 / scale).fill()
-    }
-
-    /// Picking cards on the board (⌥B): the workspace's cards ringed and numbered in the order the
-    /// workspace reads them in, the card under the pointer ringed in the colour of what a click on it
-    /// will do — in, or out — and a line saying how to get back.
-    ///
-    /// Sized in screen points rather than the board's: the board is zoomed out to fit here, and a ring
-    /// or a number drawn at the board's scale would be a hairline and a speck.
-    private func drawPicker(_ board: CanvasBoardView, _ scale: Double) {
-        guard board.isPicking, let session = board.tiling else { return }
-        if let peek = board.peeking { return drawPeek(peek.card, session, board, scale) }
-        let accent = NSColor.controlAccentColor
-        for (id, number) in session.tileNumbers {
-            guard let node = board.document.node(id: id) else { continue }
-            let rect = board.viewRect(board.layout.frame(of: node))
-            ring(rect, accent.withAlphaComponent(0.9), width: 3 / scale, scale)
-            let text = NSAttributedString(string: "\(number)", attributes: [
-                .font: NSFont.systemFont(ofSize: 12 / scale, weight: .bold),
-                .foregroundColor: NSColor.white,
-            ])
-            let size = text.size()
-            let height = 20 / scale
-            let badge = NSRect(x: rect.maxX - max(height, size.width + 10 / scale) + 6 / scale,
-                               y: rect.minY - 6 / scale,
-                               width: max(height, size.width + 10 / scale), height: height)
-            accent.setFill()
-            NSBezierPath(roundedRect: badge, xRadius: height / 2, yRadius: height / 2).fill()
-            text.draw(at: NSPoint(x: badge.midX - size.width / 2, y: badge.midY - size.height / 2))
-        }
-        if let id = board.hovered, let node = board.document.node(id: id) {
-            let inside = node.isGroup ? Array(canvasCardsInside(node.frame, of: board.document)) : [id]
-            let takesOut = !inside.isEmpty && inside.allSatisfy(session.cards.contains)
-            let rect = board.viewRect(board.layout.frame(of: node)).insetBy(dx: -5 / scale, dy: -5 / scale)
-            ring(rect, (takesOut ? NSColor.systemRed : accent).withAlphaComponent(0.6), width: 2 / scale, scale)
-        }
-        drawHint("Click a card to add it or take it out · Space to Peek · ⌥B or Esc to Go Back", board, scale)
-    }
-
-    /// A peek (⌥B, then Space): the board dimmed round the card brought close, and a line saying what
-    /// Return does with it — which depends on whether it is in the workspace already (`finishPeek`).
-    private func drawPeek(_ id: String, _ session: CanvasTileSession, _ board: CanvasBoardView, _ scale: Double) {
-        guard let node = board.document.node(id: id) else { return }
-        let shade = NSBezierPath(rect: bounds)
-        shade.append(NSBezierPath(rect: board.viewRect(board.layout.frame(of: node))))
-        shade.windingRule = .evenOdd
-        NSColor.black.withAlphaComponent(0.38).setFill()
-        shade.fill()
-        drawHint(session.cards.contains(id)
-                    ? "Return to Show It in the Layout · Space or Esc to Put It Back"
-                    : "Return to Add It · Space or Esc to Put It Back", board, scale)
-    }
-
-    /// The line at the top of the window saying what the keys do while picking.
-    private func drawHint(_ string: String, _ board: CanvasBoardView, _ scale: Double) {
-        let hint = NSAttributedString(string: string,
-                                      attributes: [.font: NSFont.systemFont(ofSize: 13 / scale, weight: .medium),
-                                                   .foregroundColor: NSColor.labelColor])
-        let size = hint.size()
-        let pad = 8 / scale
-        let visible = board.visibleRect
-        let pill = NSRect(x: visible.midX - size.width / 2 - pad * 1.5,
-                          y: visible.minY + (CanvasBoardView.headerClearance + 10) / scale,
-                          width: size.width + pad * 3, height: size.height + pad * 2)
-        NSColor.windowBackgroundColor.withAlphaComponent(0.92).setFill()
-        NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
-        hint.draw(at: NSPoint(x: pill.minX + pad * 1.5, y: pill.minY + pad))
     }
 
     /// A tile being dragged: the tile it came from, dimmed where it stands, and a small proxy of the card
@@ -363,19 +296,12 @@ final class CanvasOverlayView: NSView {
         }
     }
 
-    private func ring(_ rect: NSRect, _ color: NSColor, width: Double, _ scale: Double) {
-        let path = NSBezierPath(roundedRect: rect, xRadius: 10 / scale, yRadius: 10 / scale)
-        path.lineWidth = width
-        color.setStroke()
-        path.stroke()
-    }
-
     /// Where the next card goes — the room ⌥N has moved the other tiles aside for — or where a tile
     /// being dragged would land, marked on the tiles as they stand, since a drag moves nothing until it
     /// is let go (`CanvasTileSession.dropMark`). ⌥N's mark says what it is; a drag's says it under the
     /// proxy instead (`drawCarried`).
     private func drawTileMark(_ board: CanvasBoardView, _ scale: Double) {
-        guard let session = board.tiling, !board.isPicking else { return }
+        guard let session = board.tiling else { return }
         let mark: (rect: CanvasRect, title: String)
         let presence: Double
         let labelled: Bool

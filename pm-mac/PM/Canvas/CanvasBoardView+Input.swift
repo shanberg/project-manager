@@ -38,27 +38,6 @@ extension CanvasBoardView {
         let where_ = point(event)
         let extending = event.modifierFlags.contains(.shift) || event.modifierFlags.contains(.command)
 
-        // **Picking cards on the board, a click is a card going in or coming out** — see `pick`. Before
-        // everything else, links included: nothing here is moved, selected, opened or followed, and a
-        // double-click is still one pick rather than an add and a take-out.
-        if isPicking {
-            guard event.clickCount == 1 else { return }
-            // Peeking, the card brought close answers as Return does, and anywhere else puts it back.
-            if let peek = peeking {
-                switch hitTester.hit(where_) {
-                case .node(let id), .handle(let id, _), .anchor(let id, _):
-                    id == peek.card ? finishPeek() : endPeek()
-                case .edge, .board: endPeek()
-                }
-                return
-            }
-            switch hitTester.hit(where_) {
-            case .node(let id), .handle(let id, _), .anchor(let id, _): pick(id)
-            case .edge, .board: break
-            }
-            return
-        }
-
         // **A link is the pointer's before it is the card's** — stepped in or not, tiled or not. Asked
         // before the double-click, so the second click of a pair on a link is still the link's rather
         // than a request to open the card under it. See `CanvasLinkZones`.
@@ -1037,8 +1016,6 @@ extension CanvasBoardView {
             // is drawn a layer below the cards.
             if mode.showsConnectionAnchors { overlay.needsDisplay = true }
             if isTiled { refreshTileHandles() }
-            // Picking, the card under the pointer is ringed in the colour of what a click will do.
-            if isPicking { overlay.needsDisplay = true }
         }
         // A line is a thin thing to aim at, so it says when the pointer has found it. Only the two
         // curves involved are redrawn rather than the whole board — this runs on every mouse-moved
@@ -1209,9 +1186,6 @@ extension CanvasBoardView {
     /// the key to WebKit, which sends it back as this command rather than as a key event, and a card
     /// that isn't engaged passes it up to us.
     override func cancelOperation(_ sender: Any?) {
-        // Picking cards on the board: out of a peek first, then back into the workspace, keeping
-        // whatever was picked.
-        if isPicking { return peeking != nil ? endPeek() : endPicking() }
         // Where the next card was going, first: the smallest thing there is to cancel.
         if cancelPlacement() { return }
         // Focus mode is the outermost thing on, and one Escape is the way out of it — it puts back a
@@ -1234,22 +1208,6 @@ extension CanvasBoardView {
         if event.charactersIgnoringModifiers != "\u{1b}", let editor = strandedCardEditor {
             window?.makeFirstResponder(editor)
             editor.keyDown(with: event)
-            return
-        }
-        // Picking cards on the board takes the keyboard whole. Space peeks at the card under the pointer;
-        // Escape, Return and ⌥B go back to the workspace — or, peeking, Space and Escape put the card
-        // back and Return adds it. Nothing else means anything: ⌫ there would delete a card off the
-        // board you are only choosing from.
-        if isPicking {
-            // Which key is which command is `CanvasBoardKeys.picking`; this only does it.
-            switch CanvasBoardKeys.picking(.init(event), peeking: peeking != nil, hovering: hovered != nil) {
-            case .swallow: break
-            case .endPicking: endPicking()
-            case .endPeek: endPeek()
-            case .finishPeek: finishPeek()
-            case .beginPeek: if let id = hovered { beginPeek(id) }
-            case .beep: NSSound.beep()
-            }
             return
         }
         // The workspace's own keys — see `tilingTakes`.

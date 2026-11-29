@@ -143,7 +143,6 @@ extension CanvasBoardView: CanvasPageDropClaim {
 
     /// Where a row let go at `point` would land in the tiling, or nil for nowhere (`CanvasTileSession.drop(ofCard:at:)`).
     func rowTarget(_ id: String, at point: CanvasPoint) -> (target: String, drop: CanvasTileSession.Drop)? {
-        guard !isPicking else { return nil }
         return tiling?.drop(ofCard: id, at: point)
     }
 
@@ -194,7 +193,6 @@ extension CanvasBoardView: CanvasPageDropClaim {
     /// files dropped there are the page's (`CanvasPageLinkHost.pageTakesFiles`) — and gives its edges
     /// and strip to the tiling (`tilingTakesDrop`).
     func tileDropTarget(at point: CanvasPoint) -> (target: String, drop: CanvasTileSession.Drop)? {
-        guard !isPicking else { return nil }
         return tiling?.drop(ofNewCardAt: point)
     }
 
@@ -202,7 +200,7 @@ extension CanvasBoardView: CanvasPageDropClaim {
     /// the tile's edges or strip, carrying something the board can make a card of. Asked by
     /// `CanvasPageView` before the page.
     func tilingTakesDrop(_ sender: NSDraggingInfo) -> Bool {
-        guard let tiling, !isPicking, SpaceRowDrag.card(in: sender, for: store.url) == nil,
+        guard let tiling, SpaceRowDrag.card(in: sender, for: store.url) == nil,
               tiling.isTilingGround(canvasPoint(convert(sender.draggingLocation, from: nil))) else { return false }
         return CanvasDrop.read(sender.draggingPasteboard, cardsType: Self.pasteboardType) != nil
     }

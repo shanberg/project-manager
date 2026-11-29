@@ -45,32 +45,6 @@ enum CanvasBoardKeys {
         }
     }
 
-    // MARK: Picking cards on the board
-
-    enum PickingCommand: Equatable {
-        /// Taken and ignored. Picking takes the keyboard whole, so a key that means nothing here still
-        /// must not reach the board: ⌫ would delete a card off the board you are only choosing from.
-        case swallow
-        case endPicking, beginPeek, endPeek, finishPeek, beep
-    }
-
-    /// Picking cards on the board. Space peeks at the card under the pointer; Escape, Return and ⌥B go
-    /// back to the workspace — or, peeking, Space and Escape put the card back and Return adds it.
-    static func picking(_ press: Press, peeking: Bool, hovering: Bool) -> PickingCommand {
-        let key = press.characters?.lowercased()
-        // A held Space would peek, un-peek and peek again at key-repeat rate.
-        if key == " ", press.isRepeat { return .swallow }
-        if press.flags.contains(.option), key == "b" { return .endPicking }
-        if peeking {
-            if key == " " || key == "\u{1b}" { return .endPeek }
-            if key == "\r" { return .finishPeek }
-            return .swallow
-        }
-        if key == " " { return hovering ? .beginPeek : .beep }
-        if key == "\u{1b}" || key == "\r" { return .endPicking }
-        return .swallow
-    }
-
     // MARK: The board
 
     /// Whether this press holds the board for panning: Space, and nothing that would make it a

@@ -60,7 +60,7 @@ extension CanvasBoardView {
         // (`HeaderRestoreButton`) is the way out that is always showing; this is the one that is where
         // the pointer already is.
         // One tile has nothing to be dragged among, but its grip still opens its controls.
-        guard let tiling, !isPicking, tiling.maximized == nil || tiling.maximized == id,
+        guard let tiling, tiling.maximized == nil || tiling.maximized == id,
               tiling.ids.count > 1 || gripOpensControls,
               let frame = tiling.layout.frames[id] else { return nil }
         let scale = liveScale
@@ -87,14 +87,14 @@ extension CanvasBoardView {
     /// `.claude/mocks/folio-tab-handle.html` (2026-11-05): no cue on the tab, since a tab is already a thing
     /// you point at.
     func showingTopTab(_ id: String) -> CanvasRect? {
-        guard let tiling, !isPicking, gripOpensControls, tiling.maximized == nil || tiling.maximized == id,
+        guard let tiling, gripOpensControls, tiling.maximized == nil || tiling.maximized == id,
               let strip = tiling.tabStrips.first(where: { !$0.onSide && $0.shown == id }) else { return nil }
         return strip.tabs[strip.showing]
     }
 
     /// The tile whose top-centre zone the pointer is in — the one whose grip shows.
     func tileGripZone(at point: CanvasPoint) -> String? {
-        guard let tiling, !isPicking else { return nil }
+        guard let tiling else { return nil }
         let scale = liveScale
         return tiling.ids.first { id in
             guard tileHandle(id) != nil, let frame = tiling.layout.frames[id] else { return false }

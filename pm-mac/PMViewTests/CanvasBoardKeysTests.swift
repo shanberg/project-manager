@@ -81,39 +81,6 @@ final class CanvasBoardKeysTests: XCTestCase {
         XCTAssertEqual(workspace(chars("n", .option), choosing: true), .cancelPlacement)
     }
 
-    // MARK: Picking
-
-    /// **Picking takes the keyboard whole.** ⌫ in particular must not reach the board, where it would
-    /// delete a card off the board you are only choosing from.
-    func testPickingSwallowsKeysThatMeanNothingThere() {
-        XCTAssertEqual(Keys.picking(Keys.Press(specialKey: .delete), peeking: false, hovering: true), .swallow)
-        XCTAssertEqual(Keys.picking(chars("x"), peeking: true, hovering: true), .swallow)
-    }
-
-    func testSpacePeeksAtTheHoveredCardAndBeepsWithNothingUnderThePointer() {
-        XCTAssertEqual(Keys.picking(chars(" "), peeking: false, hovering: true), .beginPeek)
-        XCTAssertEqual(Keys.picking(chars(" "), peeking: false, hovering: false), .beep)
-    }
-
-    /// A held Space would otherwise peek and un-peek at key-repeat rate.
-    func testAHeldSpaceDoesNotFlickerThePeek() {
-        XCTAssertEqual(Keys.picking(Keys.Press(characters: " ", isRepeat: true), peeking: false, hovering: true), .swallow)
-        XCTAssertEqual(Keys.picking(Keys.Press(characters: " ", isRepeat: true), peeking: true, hovering: true), .swallow)
-    }
-
-    func testPeekingSpaceOrEscapePutsTheCardBackAndReturnAddsIt() {
-        XCTAssertEqual(Keys.picking(chars(" "), peeking: true, hovering: true), .endPeek)
-        XCTAssertEqual(Keys.picking(chars("\u{1b}"), peeking: true, hovering: true), .endPeek)
-        XCTAssertEqual(Keys.picking(chars("\r"), peeking: true, hovering: true), .finishPeek)
-    }
-
-    func testEscapeReturnAndOptionBGoBackToTheWorkspace() {
-        XCTAssertEqual(Keys.picking(chars("\u{1b}"), peeking: false, hovering: false), .endPicking)
-        XCTAssertEqual(Keys.picking(chars("\r"), peeking: false, hovering: false), .endPicking)
-        XCTAssertEqual(Keys.picking(chars("b", .option), peeking: true, hovering: true), .endPicking,
-                       "⌥B leaves picking even from inside a peek")
-    }
-
     // MARK: The board
 
     /// Space alone holds the board, and so does every repeat of a held Space.

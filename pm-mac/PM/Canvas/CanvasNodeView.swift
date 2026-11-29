@@ -248,7 +248,7 @@ class CanvasNodeView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        let ownsClick = !takesItsOwnClicks && board.mode == .view && !board.isPicking && !isSimplified
+        let ownsClick = !takesItsOwnClicks && board.mode == .view && !isSimplified
             && takesClick(at: local)
         guard takesItsOwnClicks || ownsClick else { return nil }
         guard !canvasBoardKeeps(local, in: bounds, scale: board.liveScale) else { return nil }

@@ -200,18 +200,12 @@ final class CanvasBoardView: NSView {
     /// tiling once per card per frame (`CanvasTiling.frames`, ~5% of a resize sweep, 2026-11-27).
     var tileLayoutMemo: (session: CanvasTileSession, layout: CanvasLayout)?
 
-    /// Whether the tiling up is only a pose: the canvas wearing the tiles of the layout it is taking
-    /// over from, for the moment before it leaves them (`poseAsTiling`). Nothing is tiled as far as
-    /// anyone reading the board for *what is open* should know. Cleared when the tiling goes.
-    var isPosedAsTiling = false
-
     /// The tiled view that is up, if one is. See `CanvasBoardView+Tiling`.
     var tiling: CanvasTileSession? {
         didSet {
             // Only the crossings, not every set. Dragging the master divider assigns this at the rate
             // the mouse reports, and none of those frames change whether a tiling is up.
             guard (oldValue == nil) != (tiling == nil) else { return }
-            if tiling == nil { isPosedAsTiling = false }
             scrollView?.canvasScroll?.showsScrollers(!isTiled)
             watchTileClicks(isTiled)
             // Every card changes vocabulary at once, and it does it over a third of a second rather
@@ -287,181 +281,6 @@ final class CanvasBoardView: NSView {
         tileGripView.alphaValue = tiledness
     }
 
-    /// Pose the crossing without animating it — see `CanvasFade.hold` and `arrive(from:)`.
-    func holdTiledness(_ value: Double) { tiledFade.hold(value) }
-
-    /// Cross to tiles or back to the board without the tiling itself going anywhere — the board as the
-    /// picker, which is a workspace drawn as a board. See `beginPicking`.
-    func showTiledness(_ shown: Bool) { tiledFade.set(shown) }
-
-    /// The watch that hands the keyboard to the tile you click into. Only while one is up — see
-    /// `watchTileClicks`.
-    var tileClickWatch: Any?
-    /// Told when a tiling is entered, left or rearranged, so the window can say what it is showing.
-    var onTilingChanged: (() -> Void)?
-
-    var selection: Set<String> = [] { didSet { selectionChanged(from: oldValue) } }
-    /// The card under the pointer. The board tracks it because the card can't: an unengaged card
-    /// returns nil from `hitTest` and so never sees the mouse. Read by the overlay, the hit tester and
-    /// the tile handlebars — nothing is drawn or said by hovering alone.
-    var hovered: String?
-
-    /// A card's answer about itself changed — a page navigated, a page got older, a page renamed
-    /// itself.
-    ///
-    /// A renamed page is the one case that matters for a card sitting quietly in a tab strip, unread
-    /// and unengaged — an inbox counting unread messages in its title, "(3) Inbox", says so with no
-    /// clicking required, and the tab naming it is the only thing on screen still showing "Inbox" until
-    /// something else happens to redraw it. So this also asks the tab strip to redraw, for every card
-    /// that is one of its tabs, not only the tab showing — a background tab's count is exactly the one
-    /// you're watching for.
-    func descriptionChanged(for id: String) {
-        if nodeViews[id]?.isEngaged == true { pageStateChanged() }
-        if tiling?.tabStrips.contains(where: { $0.cards.contains(id) }) == true {
-            tileHandleView.needsDisplay = true
-        }
-    }
-
-    /// Whether the button is down on the board, from its mouse-down to its mouse-up.
-    ///
-    /// The header holds still while it is, and hears about the click once, at `onPressEnded`. A click
-    /// is two acts a press apart — the selection moves on the way down, a card is stepped into on the
-    /// way up (`stepIn`), because until then the press may be a drag — and a header following each as
-    /// it happened changed twice per click: from one web card to the next its page controls left and
-    /// came back, and onto a web card from nothing it arrived narrow and widened a press later.
-    var isPressed = false
-    var onPressEnded: (() -> Void)?
-
-    /// What the pointer is currently doing. Nil between gestures.
-    var gesture: Gesture?
-    enum Gesture {
-        /// `copying` while an ⌥-drag has yet to make its copies — done on the first move, then cleared.
-        case move(from: CanvasPoint, frames: [String: CanvasRect], copying: Bool)
-        /// Dragging a grip or a card's edge. Carries the whole selection, not the card that was
-        /// grabbed: several cards resize as one, and one card is that with a set of size one. `box` is
-        /// what they occupied when the drag began — see `CanvasGroupResize`.
-        case resize(CanvasHandle, from: CanvasPoint, originals: [String: CanvasRect], box: CanvasRect)
-        case marquee(from: CanvasPoint, additive: Bool, base: Set<String>)
-        case connect(from: String, side: CanvasSide, to: CanvasPoint)
-        /// Inside a tiled view: dragging one tile over another to change their places. `over` is the
-        /// tile the drop would land on, so the overlay can say so before you let go.
-        case swap(from: String, over: String?)
-        /// Inside a tiled view: dragging the boundary between two tiles. Carries the run's lengths as
-        /// they were when the drag began, so every frame is computed from the start of the gesture
-        /// rather than from the frame before it — which is what stops a slow drag accumulating drift.
-        case resizeTiles(CanvasTileDivider, from: CanvasPoint, lengths: [Double])
-        /// Inside a tiled view: dragging a tile by its handlebar or its tab to put it somewhere else.
-        /// Nothing moves while it is carried — a proxy follows the pointer (`dragPoint`) and where it
-        /// would land is marked — so `base`, where every tile is, holds for the whole gesture. `drop` is
-        /// what letting go would do now. `pulling` is a tab taken from a tile of several: the one card
-        /// comes out, rather than the tile.
-        case placeTile(String, base: [String: CanvasRect],
-                       drop: (target: String, drop: CanvasTileSession.Drop)?, pulling: Bool)
-        /// Inside a tiled view: a tab pressed and dragged along its strip, which reorders the strip the
-        /// way the window's own tab bar does — the tab follows the pointer and the others slide aside.
-        /// Dragged far enough off the strip it becomes `placeTile(… pulling: true)`, and the card comes
-        /// out. `from` is where the press was. See `tabSlide`. `wasShowing`: the tab was the one showing
-        /// before the press, so a click on it is a click on the tile's handle (`showingTopTab`).
-        case slideTab(String, from: CanvasPoint, wasShowing: Bool)
-        /// A press on a link drawn on a card: let go where it started and it opens, move and it is
-        /// carried off as a drag the board — or anywhere else — can drop. See `CanvasLinkZones`.
-        case link(URL, from: CanvasPoint)
-
-        /// Whether the board should scroll to follow this gesture past the edge of the window.
-        ///
-        /// True for the gestures that are carrying something *to* somewhere — a card, a marquee, a
-        /// line looking for its other end — and false for a resize, which is anchored to the edge it
-        /// is not moving. See `mouseDragged`, which is the only caller.
-        var pansTheBoard: Bool {
-            switch self {
-            case .move, .marquee, .connect: return true
-            case .resize, .swap, .resizeTiles, .placeTile, .slideTab, .link: return false
-            }
-        }
-    }
-
-    var nodeViews: [String: CanvasNodeView] = [:]
-    /// The drag over the board right now, if there is one. See `CanvasBoardView+Dropping`.
-    var dropSession: CanvasDropSession?
-    let overlay = CanvasOverlayView()
-    /// The tile handlebars, at the bottom of the stack — above the board's own drawing and below
-    /// every card. See `CanvasTileHandleView`.
-    let tileHandleView = CanvasTileHandleView()
-    let tileGripView = CanvasTileGripView()
-    let rowDropCatcher = CanvasRowDropCatcher()
-
-    /// Whether this board is standing in for the project window's notes — tiled to the project's own
-    /// card, and nothing else (docs/canvas-workspaces.md §7d).
-    ///
-    /// What it turns off is **naming this as a workspace**, which would give the app a second name for
-    /// the shape it already has one for — the notes are the one workspace nobody had to name.
-    ///
-    /// It used to turn off leaving the tiled view too, on the grounds that it would leave a tab called
-    /// "Notes" showing the whole board. That is no longer what happens: the tab follows its board (see
-    /// `ProjectSplitViewController.reconcileTabsWithTheirBoards`), so leaving renames the chip, and
-    /// leaving is now *the* way to the board rather than a way to break the tab. It is also what ⌘−
-    /// means here, which is the only view where that key had nothing to say — the project's own card
-    /// does not zoom its content, and zooming out of a workspace of one card is the board.
-    var isProjectNoteView = false
-
-    /// The card ⌥⌘↩ is filling the window with, from the board rather than from a workspace — backlog
-    /// 41. The tiling that shows it is a way of looking for a moment, like a maximized tile: never
-    /// remembered, never a workspace, and Escape, ⌥⌘↩, ⌘↩ or ⌘− puts the board back as it was. See
-    /// `maximizeCard`.
-    var maximizedCard: String?
-
-    /// This board's project note, and whether we have been to look for it.
-    ///
-    /// Looked for once and remembered, including the answer "there isn't one": the canvas does not
-    /// move, so neither does its project, and the question costs a directory listing. What is asked
-    /// again is only whether the card is *on* the board — see `offersProjectNoteCard`, which every
-    /// document change asks, which during a drag is every frame.
-    private var projectNote: URL?
-    private var lookedForProjectNote = false
-
-    /// Whether the add menus should offer to put the project's note back on this board.
-    var offersProjectNoteCard: Bool {
-        if !lookedForProjectNote {
-            lookedForProjectNote = true
-            projectNote = CanvasProjectNoteCard.notes(forCanvasAt: store.url)
-        }
-        guard let projectNote else { return false }
-        return !CanvasProjectNoteCard.isOn(document, notes: projectNote, resolver: store.resolver)
-    }
-    /// The project's note card, when it is on this board — what a list of cards to fill a tile with
-    /// offers first.
-    var projectNoteCardID: String? {
-        _ = offersProjectNoteCard
-        return projectNote.flatMap { CanvasProjectNoteCard.id(on: document, notes: $0, resolver: store.resolver) }
-    }
-    var trackingArea: NSTrackingArea?
-    /// Where the right-click that opened the context menu landed. Held because the menu is long
-    /// dismissed by the time an item fires, and "Paste" from that menu means *there*.
-    var menuPoint: CanvasPoint?
-
-    /// The answer the delete question gives without asking, for a test — which can't click an alert.
-    /// Nil in the app. See `askDeleting`.
-    var documentsAnswer: DeleteAnswer?
-    /// The boundary a right-click landed on, if it landed on one. Held for the same reason as
-    /// `menuPoint`: the menu is long dismissed by the time an item fires.
-    var menuDivider: CanvasTileDivider?
-    /// The tile a right-click landed on, if it landed on one. Held for the same reason, and asked
-    /// rather than the selection because a tile command names *this* tile — "make this the master" has
-    /// no reading against four selected at once.
-    var menuTile: String?
-    /// The picture beside a list of cards while one is highlighted — see `CanvasCardPreview`. Kept here
-    /// because a menu holds its delegate weakly.
-    lazy var cardPreview: CanvasCardPreview = {
-        let preview = CanvasCardPreview()
-        preview.image = { [weak self] id in self?.previewImage(for: id) }
-        return preview
-    }()
-    /// The tile that had the focus before this one, for ⌥` — see `focusPreviousTile`.
-    var previousTile: String?
-    /// Whether ⌥N is choosing where the next card goes, which is what lets the plain arrows and Return
-    /// choose. See `beginPlacing`.
-    var isChoosingPlacement = false
-    /// Where a tile carried by its handlebar would land if let go now, and what it would do there.
     /// See `previewDrop`.
     var dropMark: (rect: CanvasRect, title: String)? {
         didSet { overlay.dropMarkChanged(to: dropMark) }
@@ -470,31 +289,6 @@ final class CanvasBoardView: NSView {
     /// note, file or link's (`markTileDrop`) — for the drag leaving to take down, and for the mark to
     /// carry its own words, since nothing is drawn under the pointer to say them.
     var tileDropMarked = false
-    /// Whether the workspace is zoomed out to the board so you can pick its cards (⌥B). The tiling is
-    /// still up — nothing about the workspace is set aside — and only what is drawn, and what a click
-    /// means, changes. See `beginPicking` and `showsTiles`.
-    var isPicking = false {
-        didSet { if isPicking != oldValue { cardsChangedShape() } }
-    }
-    /// The card Space brought close while picking, and where the board was looking before it did, so
-    /// that putting it back is exact. See `beginPeek`.
-    var peeking: (card: String, zoom: CGFloat, centre: CanvasPoint)?
-
-    /// The board a peek will return to, in canvas coordinates — the window as it will be at the zoom and
-    /// centre `peeking` recorded. Nil when there is no peek to come back from.
-    ///
-    /// Measured from the region the board can see *now*, whatever zoom that is, so it answers the same
-    /// rectangle whether it is asked mid-flight — where a transform flight has already jumped the
-    /// visible rect to the peek's own zoom — or after the peek has landed. See `buildNodeViews`.
-    private var peekOrigin: CanvasRect? {
-        guard let peeking else { return nil }
-        let visible = canvasRect(visibleRect)
-        let ratio = liveScale / max(0.0001, Double(peeking.zoom))
-        let width = visible.width * ratio
-        let height = visible.height * ratio
-        return CanvasRect(x: peeking.centre.x - width / 2, y: peeking.centre.y - height / 2,
-                          width: width, height: height)
-    }
     /// Where the pointer is while a tile is dragged, which is where its proxy is drawn. See
     /// `CanvasOverlayView.drawCarried`.
     var dragPoint: CanvasPoint?
@@ -897,16 +691,6 @@ final class CanvasBoardView: NSView {
         if let travelling = scrollView?.canvasScroll?.travelling {
             keep = keep.union(travelling)
         }
-        // **A peek is an excursion with a return ticket.** At the zoom a peek arrives at, the keep-alive
-        // region is about one card wide, so every other card on the board was torn down for the two
-        // seconds you spent reading this one and built again on the way out — and a web card rebuilt is
-        // a renderer started. Measured: three of them, 110-180ms in the settle after a peek out, which
-        // was the largest thing left in that journey once the zoom went to the compositor. The board
-        // knows exactly where it is going back to (`peeking`), so it keeps that region as well.
-        if let peekOrigin {
-            keep = keep.union(peekOrigin)
-        }
-
         // Which cards should have a view at all — see `CanvasVisibleCards`, which is where the reason a
         // workspace keeps the cards it is hiding is written out, and the reason it stops keeping one
         // that has been deleted.
@@ -1040,10 +824,7 @@ final class CanvasBoardView: NSView {
     /// else takes `Motion.settle` over 0.3s, the curve a card landing in a slot uses.
     func setLayout(_ next: CanvasLayout, animated: Bool,
                    seconds: Double = 0.3, timing: CAMediaTimingFunction = Motion.settle) {
-        // **While picking, the board is what is shown**, whatever the tiling would lay out. Every change
-        // to the workspace a click makes there comes through here with the tiles' layout, and taking it
-        // would fly the cards back into tiles in the middle of choosing them.
-        let shown = isPicking ? CanvasLayout.document : next
+        let shown = next
         guard shown != layout else { return }
         // Whoever is out of the picture at either end of this change is out of it at both, as far as the
         // fade is concerned: going in they are the cards the workspace does not show, and coming out

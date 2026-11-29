@@ -77,12 +77,6 @@ enum CrossingBench {
         case .crossing:
             if index.isMultiple(of: 2) { board.onGoToCanvas() }
             else { board.onGoToWorkspace(workspaceName) }
-        case .picking:
-            board.togglePicking()
-        case .peek:
-            if !board.isPicking { board.beginPicking() }
-            else if board.peeking == nil { board.tiling?.cards.first.map(board.beginPeek) }
-            else { board.endPeek() }
         case .maximize:
             board.tiling?.ids.first.map { board.toggleMaximizeTile($0) }
         case .windows:
@@ -240,13 +234,10 @@ enum CrossingBench {
 
     /// What a run repeats.
     ///
-    /// **The crossing is no longer the only journey that lays every tile out again.** §7k added three
-    /// more, each of which moves every tile on screen and so costs what a crossing costs: the board as
-    /// the picker (⌥B), a peek's zoom onto one card, and maximizing a tile. Each is measured where it
-    /// happens — see `CanvasBoardView.beginPicking`, `beginPeek` and `toggleMaximizeTile` — and this is
-    /// what drives them enough times for the numbers to mean something.
+    /// **The crossing is not the only journey that lays every tile out again.** Maximizing a tile does
+    /// too (`toggleMaximizeTile`); the picker and the peek did until 2026-11-29.
     enum Journey: String {
-        case crossing, picking, peek, maximize
+        case crossing, maximize
         /// Window management over a tiled workspace: resize sweeps, full screen in and out, and a
         /// move to the other display and back where there is one. What web tiles are felt in.
         case windows

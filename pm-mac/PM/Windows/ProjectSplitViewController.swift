@@ -670,53 +670,23 @@ final class ProjectSplitViewController: NSSplitViewController {
 
     /// Build (or reveal) the content for the tab that is up, and tell everyone what changed.
     ///
-    /// A cut unless `crossing` asks for the zoom between a layout and the canvas. Nothing asks any more
-    /// (2026-11-29): the crossing was the board zooming out from under a layout, which is the motion
-    /// and the cost a layout is meant not to have.
-    func applySelectedTab(crossing: Bool = false) {
+    /// Always a cut (2026-11-29). Switching between a workspace and the canvas used to hand the arriving
+    /// pane a pose and draw the zoom between them; that was the board zooming out from under a layout,
+    /// which is the motion and the cost a layout is meant not to have.
+    func applySelectedTab() {
         let tab = tabs.selected
-        // Read before the swap, because after it this pane is hidden and its board is no longer where
-        // the window is looking. See `handOver`.
-        let leaving = canvasPane
-        let pose = leaving?.departure
         if let existing = contentPane.content(for: tab.id) {
             contentPane.show(existing, for: tab.id)
         } else {
             let made = makeContent(for: tab)
             contentPane.show(made, for: tab.id)
         }
-        if crossing { handOver(pose, from: leaving) }
         canvasPane?.focusBoard()
         refreshTabModel()
         // The sidebar reads which layout is up off the selected tab, so it follows the switch here,
         // whatever made it — ⌃⇥ and ⌘1…9 reach this without a tiling changing to tell it.
         spaceFrame?.refresh()
         onRendererChanged?()
-    }
-
-    /// Let the pane now on screen draw the crossing the tab switch just made.
-    ///
-    /// **Only between the canvas and one of its workspaces**, which is the one switch where the two
-    /// tabs are showing the same cards arranged two ways — the crossing is *about* those cards, so it
-    /// is worth watching them make it. Every other switch shows you different content: another
-    /// workspace is a different six cards, the notes are a different card, and a board on another file
-    /// is another board. A transition there would be decoration over a cut, and slower than the cut.
-    ///
-    /// Tabs decide it, not the boards, because that is the sentence: between a workspace and the canvas.
-    /// A pane that happens to be tiled for some other reason is not what this is about.
-    private func handOver(_ pose: CanvasArrival?, from leaving: CanvasPaneController?) {
-        guard let pose, let leaving, let arriving = canvasPane, arriving !== leaving,
-              arriving.store.url == leaving.store.url,
-              crossesBetweenCanvasAndWorkspace(leaving.focus, arriving.focus)
-        else { return }
-        arriving.arrive(from: pose)
-    }
-
-    private func crossesBetweenCanvasAndWorkspace(_ from: CanvasFocus, _ to: CanvasFocus) -> Bool {
-        switch (from, to) {
-        case (.whole, .workspace), (.workspace, .whole): return true
-        default: return false
-        }
     }
 
     /// The controller a tab needs, made fresh.
@@ -945,13 +915,11 @@ final class ProjectSplitViewController: NSSplitViewController {
     /// Now nothing moves. A workspace tab is its workspace for as long as the workspace exists (§7i),
     /// so leaving one is not an edit to anything — it is going to a different tab, and the canvas is a
     /// tab. The pane you were in keeps its tiles, so coming back to its chip is instant and exact.
-    /// `crossing: false` cuts rather than drawing the crossing: for a caller about to tile a card on
-    /// the canvas at once (a space's sidebar), where the crossing would play the board leaving the
-    /// layout's tiles — the board between the layout and the card.
-    func goToCanvas(crossing: Bool = false) {
+    /// Since 2026-11-29 the canvas tab is only ever seen tiled: a space's sidebar shows a card alone on it.
+    func goToCanvas() {
         guard tabs.selectedID != tabs.canvasID else { return }
         tabs.select(tabs.canvasID)
-        applySelectedTab(crossing: crossing)
+        applySelectedTab()
     }
 
     /// **⌘Return, on a board that is not tiled.** Keep this tiling as a workspace and open it.
