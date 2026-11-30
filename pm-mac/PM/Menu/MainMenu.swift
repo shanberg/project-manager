@@ -486,8 +486,8 @@ enum MainMenu {
         menu.addItem(withTitle: "Mute Page", action: #selector(CanvasBoardView.pageToggleMute(_:)), keyEquivalent: "")
 
         let more = NSMenu(title: "More Page Commands")
-        // Back to the address the canvas saved for this card, which is not "what was I looking at before".
-        more.addItem(withTitle: "Back to Card\u{2019}s Address", action: #selector(CanvasBoardView.pageHome(_:)),
+        // Back to the card's home, which is not "what was I looking at before".
+        more.addItem(withTitle: "Go Home", action: #selector(CanvasBoardView.pageHome(_:)),
                      keyEquivalent: "")
         more.addItem(withTitle: "Open in Browser", action: #selector(CanvasBoardView.pageOpenInBrowser(_:)),
                      keyEquivalent: "")

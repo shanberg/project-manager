@@ -95,6 +95,9 @@ final class CanvasBoardView: NSView {
     /// Closing cards as a browser closes tabs, under a space's or project's frame (`SpaceFrame.close`):
     /// a tab's ✕, Close Tab, Close Other Tabs. Nil elsewhere, where they only leave the layout.
     var closesCards: (([String]) -> Void)?
+    /// Whether a space's or project's frame is over this board — the board whose cards are listed in a
+    /// sidebar and can be pinned there. Read off `closesCards`, which is set exactly when one is.
+    var hasFrame: Bool { closesCards != nil }
 
     /// Room at the top for the floating header, and nothing else.
     ///

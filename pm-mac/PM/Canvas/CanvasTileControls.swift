@@ -11,8 +11,10 @@ import SwiftUI
 ///   `.claude/mocks/folio-tab-handle.html`).
 /// - The grip stays above it and still drags the tile.
 /// - Back, Forward, Reload, the site (click to edit the address, with the address field's suggestions),
-///   then Pin, Favourite (in a space only), Maximize, Out of the layout, More (the tile's menu). A tile
-///   that isn't a web page has the second half only.
+///   then, on a pinned card that has left its home, Home and Set as Home; then Pin (under a frame),
+///   Maximize, Close, More (the tile's menu). A tile that isn't a web page has the second half only.
+///   Favourite isn't here: it's a pinned card shown as an icon, set from the row's menu or by dragging
+///   (docs/spaces.md § Pinned cards have a home).
 /// - Closes 0.45s after the pointer leaves both grip and capsule (never while editing), when its tile
 ///   leaves the layout, and when the window resizes.
 /// - Also opens on its own while the focused tile's page is navigating — once the load is worth reporting
@@ -22,8 +24,8 @@ import SwiftUI
 ///   mode, and never taken from another tile whose capsule is open.
 /// - Motion (`.claude/mocks/folio-spaces-motion.html`): drops 4pt into place with a fade (0.16s); going
 ///   after the pointer leaves, it rises back and fades quicker (0.12s), and every other close is a cut.
-///   Widens and narrows round the address field (0.18s). Pin and Favourite replace their symbols and
-///   bounce once turning on; Maximize replaces; Reload is Stop while the page loads; a press shrinks a
+///   Widens and narrows round the address field (0.18s). Pin replaces its symbol and bounces once
+///   turning on; Maximize replaces; Reload is Stop while the page loads; a press shrinks a
 ///   control to 92%.
 @MainActor
 final class CanvasTileControls {
@@ -252,7 +254,7 @@ final class CanvasTileControls {
         model.address = url?.absoluteString ?? ""
         model.inSpace = frame != nil
         model.pinned = SpaceCardMarks.isPinned(node)
-        model.favorite = SpaceCardMarks.isFavorite(node)
+        model.awayFromHome = card?.isAwayFromHome ?? false
         model.maximized = board.tiling?.maximized == tile
         model.canMaximize = (board.tiling?.ids.count ?? 0) > 1
         if host != nil { DispatchQueue.main.async { [weak self] in self?.place() } }
@@ -296,10 +298,17 @@ final class CanvasTileControls {
         later()
     }
 
-    func toggleFavorite() {
-        guard let tile, let frame else { return }
-        frame.setFavorite(tile, !model.favorite)
-        model.favorite.toggle()
+    /// Back to the card's home (`CanvasLinkNodeView.goHome`), undoable.
+    func goHome() {
+        card?.goHome()
+        model.awayFromHome = false
+        later()
+    }
+
+    /// Make the page on screen the card's home (`CanvasLinkNodeView.adoptCurrentAddress`), undoable.
+    func setHome() {
+        card?.adoptCurrentAddress()
+        model.awayFromHome = false
         later()
     }
 
@@ -344,7 +353,8 @@ final class CanvasTileControls {
         var secure = true
         var address = ""
         var pinned = false
-        var favorite = false
+        /// A card with a home, off it: Home and Set as Home show.
+        var awayFromHome = false
         var maximized = false
         var canMaximize = true
         var editing = false
@@ -448,13 +458,14 @@ struct CanvasTileControlsView: View {
                     if model.loading { controls.stop() } else { controls.reload() }
                 }
                 address
+                if model.awayFromHome {
+                    icon("house", "Go Home") { controls.goHome() }
+                    icon("square.and.arrow.down", "Set as Home") { controls.setHome() }
+                }
                 Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1, height: 16).padding(.horizontal, 2)
             }
             if model.inSpace {
                 icon("pin", model.pinned ? "Unpin" : "Pin", on: model.pinned, bounces: true) { controls.togglePinned() }
-                icon("star", model.favorite ? "Remove from Favourites" : "Add to Favourites", on: model.favorite, bounces: true) {
-                    controls.toggleFavorite()
-                }
             }
             if model.canMaximize {
                 icon(model.maximized ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",

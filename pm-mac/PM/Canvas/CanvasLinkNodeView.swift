@@ -1386,6 +1386,42 @@ final class CanvasLinkNodeView: CanvasNodeView, CanvasPopupOpener {
     /// True once the page has wandered off the address the board saved for this card.
     var hasWandered: Bool { web != nil && url != nil && web?.url != url }
 
+    /// Whether this card has a home to go back to. Under a frame only a pinned card does (a favourite
+    /// is pinned too): pinning is what gives a card a home, and an unpinned card is simply wherever you
+    /// browsed it to, with no address of its own to be off. A board with no frame has no pinning, so
+    /// every card there keeps the saved address as its home, as it always has. docs/spaces.md § Pinned
+    /// cards have a home.
+    var hasHome: Bool { !board.hasFrame || SpaceCardMarks.isPinned(node) }
+
+    /// Off its home: what Home and Set as Home answer, and the only time they're offered.
+    var isAwayFromHome: Bool { hasHome && hasWandered }
+
+    /// Where a card has got to if it isn't running: the paused page's answer, else the one written down
+    /// between launches. Nil when it's on its own address or was never anywhere else.
+    static func wanderedAddress(_ id: String, onCanvas canvas: URL) -> URL? {
+        let key = CanvasPageHandover.key(canvas: canvas, card: id)
+        return CanvasPageHandover.resumes[key]?.url ?? CanvasPageVisits.of(key)
+    }
+
+    /// A pinned card closed: back on its home for the next time it's opened, as a browser's pinned tab.
+    /// Not undoable and not a step: closing is the act, and this is what closing a pinned card means.
+    /// A running page is sent home now; one that isn't forgets where it had got to, and the picture of
+    /// it, so it wakes on its home.
+    static func sendHome(_ id: String, onCanvas canvas: URL) {
+        if let card = card(id, onCanvas: canvas), let home = card.url {
+            if card.hasWandered {
+                card.capturingTitle = true
+                card.web?.load(URLRequest(url: home))
+            }
+            card.resumeState = nil
+        }
+        let key = CanvasPageHandover.key(canvas: canvas, card: id)
+        guard CanvasPageHandover.resumes[key]?.url != nil || CanvasPageVisits.of(key) != nil else { return }
+        CanvasPageHandover.resumes[key] = nil
+        CanvasPageVisits.forget(key)
+        CanvasPageSnapshots.forget(key)
+    }
+
     /// Whether what is on screen arrived over a connection nobody can read. The rule, and why it marks
     /// only the bad answer, is `CanvasAddress.isEncrypted`.
     var isSecure: Bool { CanvasAddress.isEncrypted(liveURL?.absoluteString ?? address) }
@@ -1533,7 +1569,7 @@ final class CanvasLinkNodeView: CanvasNodeView, CanvasPopupOpener {
         if let title = web?.title { CanvasPageTitles.remember(title, for: live.absoluteString) }
         pinned = (home: address, page: live.absoluteString)
         // Unseen: the page stays as it is, and only the header's Home changes.
-        setAddress(live.absoluteString, as: "Pin Address", shows: false)
+        setAddress(live.absoluteString, as: "Set as Home", shows: false)
         capturingTitle = true
     }
 

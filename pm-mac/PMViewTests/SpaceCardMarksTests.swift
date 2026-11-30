@@ -105,4 +105,13 @@ final class SpaceCardMarksTests: XCTestCase {
         XCTAssertNil(SpaceCardMarks.title(node))
         XCTAssertTrue(node.extra.isEmpty)
     }
+
+    /// A card put in Pinned or the favourites is pinned, so it gets a home there; Today never pins.
+    func testOnlyPinnedListsAndFavouritesPin() {
+        XCTAssertTrue(SpaceCardMarks.List.favorites.pins)
+        XCTAssertTrue(SpaceCardMarks.List.pinned(folder: nil).pins)
+        XCTAssertTrue(SpaceCardMarks.List.pinned(folder: "f").pins)
+        XCTAssertFalse(SpaceCardMarks.List.today(folder: nil).pins)
+        XCTAssertFalse(SpaceCardMarks.List.today(folder: "f").pins)
+    }
 }

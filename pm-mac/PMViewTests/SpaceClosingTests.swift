@@ -120,17 +120,6 @@ final class SpaceClosingTests: XCTestCase {
         XCTAssertNil(held["z"])
     }
 
-    func testOnlyUnpinnedCardsInTwoLayoutsArePinned() {
-        let held = ["shared": ["A", "B"], "own": ["A"], "pinned": ["A", "B"], "notes": ["A", "B"]]
-        XCTAssertEqual(SpaceLayoutCards.toPin(held, isPinned: { $0 == "pinned" }, exempt: "notes"), ["shared"])
-    }
-
-    func testTheLayoutsACardJoinedAreWhatUndoTakesItOutOf() {
-        let before = ["x": ["A"]], now = ["x": ["A", "B"], "y": ["C", "D"]]
-        XCTAssertEqual(SpaceLayoutCards.joined("x", now: now, before: before), ["B"])
-        XCTAssertEqual(SpaceLayoutCards.joined("y", now: now, before: before), ["C", "D"])
-    }
-
     func testALayoutGoesWithItsLastCard() {
         let layouts = [(name: "A", cards: ["a"]), (name: "B", cards: ["a", "b"]), (name: "C", cards: ["c", "gone"])]
         XCTAssertEqual(SpaceLayoutCards.emptied(by: ["a"], layouts: layouts, exists: { $0 != "gone" }), ["A"])

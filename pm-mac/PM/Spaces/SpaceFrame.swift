@@ -293,17 +293,9 @@ final class SpaceFrame {
                              rows: cards.compactMap { byID[$0] })
         }
         layoutCardsNow = layoutCards
-        // A card in a second layout is pinned (§ Cards in layouts). The first look at a board pins its
-        // shared cards quietly; after that, a toast says so and offers Undo.
-        let sharing = SpaceLayoutCards.toPin(held, isPinned: { id in
-            document.node(id: id).map(SpaceCardMarks.isPinned) ?? true
-        }, exempt: notesCard)
-        let before = lastHeld
+        // A card in two layouts is listed under each, pinned or not (§ Cards in layouts). It used to be
+        // pinned for you; pinning means a home now, which being shared says nothing about.
         lastHeld = held
-        if !sharing.isEmpty, !autoPinQueued {
-            autoPinQueued = true
-            DispatchQueue.main.async { [weak self] in self?.autoPin(sharing, before: before, now: held) }
-        }
         let nothing = !tiledNow && current == nil && !notesShowing
         nothingOpen = nothing && isSpace
         split?.showNothingOpen(nothingOpen, frame: self)
@@ -751,16 +743,41 @@ final class SpaceFrame {
     // MARK: Marks
 
     func setPinned(_ id: String, _ on: Bool) {
-        // A card two layouts use stays pinned (§ Cards in layouts); its menu's Unpin is dimmed.
-        if !on, isShared(id) { return NSSound.beep() }
+        if on { homeWhereTheyAre([id]) }
         store.change(on ? "Pin" : "Unpin") { doc in
             if let i = doc.nodes.firstIndex(where: { $0.id == id }) { SpaceCardMarks.setPinned(on, on: &doc.nodes[i]) }
         }
     }
 
     func setFavorite(_ id: String, _ on: Bool) {
+        if on { homeWhereTheyAre([id]) }
         store.change(on ? "Add to Favourites" : "Remove from Favourites") { doc in
             if let i = doc.nodes.firstIndex(where: { $0.id == id }) { SpaceCardMarks.setFavorite(on, on: &doc.nodes[i]) }
+        }
+    }
+
+    /// Pinning gives a card a home, and the home is the page it's on — as pinning a browser tab keeps
+    /// the page you pinned it at (docs/spaces.md § Pinned cards have a home). Before the pin, for the
+    /// cards that aren't pinned yet: a running page is adopted where it stands, without a reload; one
+    /// that isn't running takes the address it was last seen at.
+    func homeWhereTheyAre(_ ids: [String]) {
+        let document = store.document
+        var addresses: [String: String] = [:]
+        for id in ids {
+            guard let node = document.node(id: id), !SpaceCardMarks.isPinned(node),
+                  case .link(let saved) = node.content else { continue }
+            if let card = CanvasLinkNodeView.card(id, onCanvas: canvas) {
+                if card.hasWandered { card.adoptCurrentAddress() }
+            } else if let seen = CanvasLinkNodeView.wanderedAddress(id, onCanvas: canvas),
+                      seen.absoluteString != saved {
+                addresses[id] = seen.absoluteString
+            }
+        }
+        guard !addresses.isEmpty else { return }
+        store.change("Set as Home") { doc in
+            for (id, address) in addresses {
+                if let i = doc.nodes.firstIndex(where: { $0.id == id }) { doc.nodes[i].content = .link(url: address) }
+            }
         }
     }
 
@@ -784,18 +801,23 @@ final class SpaceFrame {
         takeOff(going)
     }
 
-    /// A card whose close leaves it in the sidebar: pinned (favourites are pinned too), or the project's
-    /// notes card, which is the Notes row and never comes off its board.
+    /// A card whose close leaves it in the sidebar: pinned (favourites are pinned too), the project's
+    /// notes card, which is the Notes row and never comes off its board, or a card two layouts use,
+    /// which leaves the one it's closed in and stays in the others.
     private func staysListed(_ id: String) -> Bool {
         guard let node = store.document.node(id: id) else { return false }
-        return SpaceCardMarks.isPinned(node) || id == notesCardID
+        return SpaceCardMarks.isPinned(node) || id == notesCardID || isShared(id)
     }
 
-    /// A pinned card's close: out of the layout, its sound stopped, the card where it was in Pinned.
-    /// Nothing to do for one that isn't on screen.
+    /// A pinned card's close: out of the layout, its sound stopped, the card where it was in Pinned —
+    /// and back on its home for next time (`CanvasLinkNodeView.sendHome`). A shared card that isn't
+    /// pinned has no home; it only leaves the layout. Nothing to do for one that isn't on screen.
     func closePinned(_ id: String) {
         guard let board, board.tiling?.cards.contains(id) == true else { return }
         CanvasLinkNodeView.card(id, onCanvas: canvas)?.pauseMedia()
+        if let node = store.document.node(id: id), SpaceCardMarks.isPinned(node) {
+            CanvasLinkNodeView.sendHome(id, onCanvas: canvas)
+        }
         rememberOnScreen(id)
         // Under a layout: Remove from that layout, which goes with its last card.
         if let name = board.workspaceName, name != notesWorkspace {
@@ -918,40 +940,8 @@ final class SpaceFrame {
         workspaces.map(\.name).filter { name in !(layoutCardsNow.first { $0.name == name }?.cards.contains(id) ?? false) }
     }
 
-    /// Whether Unpin would leave a card in two layouts at once, which only a pinned card can be.
+    /// Whether a card is in two or more layouts, so closing it in one leaves it in the others.
     func isShared(_ id: String) -> Bool { (lastHeld?[id]?.count ?? 0) > 1 }
-
-    /// Cards that have just come to be in a second layout, pinned. Quietly on the first look at a
-    /// board (they were shared before this rule); after that a toast says so, with Undo: the card out
-    /// of the layouts it joined, unpinned.
-    private func autoPin(_ ids: [String], before: [String: [String]]?, now: [String: [String]]) {
-        autoPinQueued = false
-        let ids = ids.filter { store.document.node(id: $0).map { !SpaceCardMarks.isPinned($0) } ?? false }
-        guard !ids.isEmpty else { return }
-        store.change(ids.count > 1 ? "Pin \(ids.count) Shared Cards" : "Pin Shared Card") { doc in
-            for id in ids {
-                if let i = doc.nodes.firstIndex(where: { $0.id == id }) { SpaceCardMarks.setPinned(true, on: &doc.nodes[i]) }
-            }
-        }
-        refresh()
-        guard let before else {
-            return Log.write("frame: pinned \(ids.count) cards already shared by layouts")
-        }
-        let joined = Dictionary(uniqueKeysWithValues: ids.map { ($0, SpaceLayoutCards.joined($0, now: now, before: before)) })
-        let text: String
-        if ids.count == 1, let id = ids.first, let node = store.document.node(id: id) {
-            text = "Pinned \u{201C}\(cardTitle(node))\u{201D}: it\u{2019}s in \(now[id]?.count ?? 2) layouts"
-        } else {
-            text = "Pinned \(ids.count) cards: each is in more than one layout"
-        }
-        pane?.showToast(text, actions: [.init(title: "Undo") { [weak self] in self?.unshare(joined) }])
-    }
-
-    /// The auto-pin's Undo.
-    private func unshare(_ joined: [String: [String]]) {
-        for (id, names) in joined { for name in names { removeFromLayout([id], name) } }
-        setPinned(Array(joined.keys), false)
-    }
 
     /// The toast after a close: Undo, and Keep (in the sidebar, off the screen).
     private func offer(_ closing: Closing) {
@@ -995,9 +985,8 @@ final class SpaceFrame {
     }
 
     func setPinned(_ ids: [String], _ on: Bool) {
-        // A card two layouts use stays pinned (§ Cards in layouts).
-        let ids = on ? ids : ids.filter { !isShared($0) }
         guard !ids.isEmpty else { return }
+        if on { homeWhereTheyAre(ids) }
         store.change(on ? "Pin \(ids.count) Cards" : "Unpin \(ids.count) Cards") { doc in
             for id in ids {
                 if let i = doc.nodes.firstIndex(where: { $0.id == id }) { SpaceCardMarks.setPinned(on, on: &doc.nodes[i]) }
@@ -1006,6 +995,7 @@ final class SpaceFrame {
     }
 
     func setFavorite(_ ids: [String], _ on: Bool) {
+        if on { homeWhereTheyAre(ids) }
         store.change(on ? "Add to Favourites" : "Remove from Favourites") { doc in
             for id in ids {
                 if let i = doc.nodes.firstIndex(where: { $0.id == id }) { SpaceCardMarks.setFavorite(on, on: &doc.nodes[i]) }
@@ -1125,7 +1115,6 @@ final class SpaceFrame {
     /// The layouts and their cards as the last refresh read them, and which layouts held each card.
     @ObservationIgnored private var layoutCardsNow: [(name: String, cards: [String])] = []
     @ObservationIgnored private var lastHeld: [String: [String]]?
-    @ObservationIgnored private var autoPinQueued = false
 
 
     /// ⌘W: the card in front, closed as a tab (`close`). False with nothing up, so the window closes.
@@ -1340,6 +1329,7 @@ final class SpaceFrame {
             if companions.isEmpty, let from = members.firstIndex(of: id), index == from || index == from + 1 { return }
             if list != .favorites, case .group? = store.document.node(id: id)?.content { return }
             picked = []
+            if list.pins { homeWhereTheyAre(moving) }
             store.change(moving.count > 1 ? "Move \(moving.count) Cards" : "Move Card") { doc in
                 SpaceCardMarks.move(moving, to: list, at: index, members: members, in: &doc)
             }
@@ -1364,6 +1354,7 @@ final class SpaceFrame {
         let moving = ids.filter { !members.contains($0) && store.document.node(id: $0) != nil }
         guard !moving.isEmpty else { return }
         picked = []
+        if list.pins { homeWhereTheyAre(moving) }
         store.change(moving.count > 1 ? "Move \(moving.count) Cards to Folder" : "Move Card to Folder") { doc in
             SpaceCardMarks.move(moving, to: list, at: members.count, members: members, in: &doc)
         }
@@ -2512,12 +2503,7 @@ struct SpaceFrameSidebar: View {
 
     @ViewBuilder
     private func singleMenu(_ row: SpaceFrame.Row, inLayout: String? = nil) -> some View {
-        if row.pinned && row.layouts.count > 1 {
-            // Only a pinned card can be in two layouts (§ Cards in layouts).
-            Button("Unpin (used in \(ListFormatter.localizedString(byJoining: row.layouts)))") {}.disabled(true)
-        } else {
-            Button(row.pinned ? "Unpin" : "Pin") { frame.setPinned(row.id, !row.pinned) }
-        }
+        Button(row.pinned ? "Unpin" : "Pin") { frame.setPinned(row.id, !row.pinned) }
         Button(row.favorite ? "Remove from Favourites" : "Add to Favourites") { frame.setFavorite(row.id, !row.favorite) }
         ForEach(frame.layouts(holding: row.id).filter { $0 != inLayout }, id: \.self) { name in
             Button("Show in \u{201C}\(name)\u{201D}") { frame.showInLayout(name, card: row.id) }
@@ -3069,7 +3055,7 @@ struct SpaceSidebarRow: View {
     private var pinMark: some View {
         Image(systemName: "pin.fill").font(.system(size: 8.5)).foregroundStyle(.tertiary)
             .frame(width: 18, height: 18)
-            .help("Pinned: used in more than one place")
+            .help("Pinned")
             .accessibilityHidden(true)
     }
 
