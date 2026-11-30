@@ -1773,6 +1773,11 @@ struct SpaceFrameSidebar: View {
     /// Favourites moves it between the two (`matchedGeometryEffect`).
     @Namespace private var glyphs
     @FocusState private var filterFocused: Bool
+    /// The filter field is out of the sidebar until it's asked for (View ▸ Filter Sidebar, ⌥⌘F), and
+    /// goes again once it's empty and has let go of the keyboard (2026-11-30; was: always under the
+    /// address, which put a second field at the top of every sidebar).
+    @State private var filterRevealed = false
+    private var showsFilterField: Bool { filterRevealed || filterFocused || !frame.filterText.isEmpty }
     /// The filter's result ↑ and ↓ are on, and Return opens: an index into `filterTargets`.
     @State private var filterHighlight = 0
 
@@ -1843,7 +1848,7 @@ struct SpaceFrameSidebar: View {
                 ProjectFrameHeader(store: project, state: frame.windowState, requests: frame.projectsRequests)
             }
             addressField
-            filterField
+            if showsFilterField { filterField.transition(.opacity) }
             if frame.filterResult != nil {
                 // Favourites are listed among what the filter keeps, not as icons above it.
             } else if !frame.favorites.isEmpty { favorites } else if frame.dragging != nil { favoritesWell }
@@ -1958,9 +1963,16 @@ struct SpaceFrameSidebar: View {
         .onChange(of: frame.filterRequests) {
             // The docked sidebar's field, never the floating copy's: ⌥⌘F unfolds the sidebar first.
             guard !inPeek else { return }
-            filterFocused = true
+            filterRevealed = true
+            // The field has to be in the sidebar before it can take the keyboard: next turn.
+            DispatchQueue.main.async { filterFocused = true }
         }
         .onChange(of: frame.filterText) { filterHighlight = 0 }
+        // Empty and let go of: the field folds away, the way it came.
+        .onChange(of: filterFocused) { _, focused in
+            if !focused && frame.filterText.isEmpty { filterRevealed = false }
+        }
+        .animation(Motion.animation(.easeOut(duration: Motion.Tempo.standard)), value: showsFilterField)
     }
 
     // MARK: Filtering
@@ -2111,6 +2123,7 @@ struct SpaceFrameSidebar: View {
         frame.filterText = ""
         filterHighlight = 0
         filterFocused = false
+        filterRevealed = false
     }
 
     private func askForTheKeyboard() {

@@ -128,7 +128,7 @@ Decided 2026-11-04 in `.claude/mocks/folio-space-frame.html`. Built for spaces t
 
 (2026-11-28; `SidebarFilter`, `SpaceFrame.refilter`.)
 
-- A field under the address: Filter Cards in a project, Filter Tabs in a space. View ▸ Filter Sidebar (⌥⌘F) puts the keyboard in it, unfolding a folded sidebar first.
+- A field under the address: Filter Cards in a project, Filter Tabs in a space. Not shown until it's asked for: View ▸ Filter Sidebar (⌥⌘F) brings it in with the keyboard in it, unfolding a folded sidebar first. It goes again once it's empty and has let go of the keyboard (Esc, ✕, Return, or a click elsewhere); while something is typed it stays (2026-11-30; was: always shown).
 - Typing narrows the list to the layouts and cards that match; favourites, Notes, the rules and New Tab go while it does. Every word must be found, in any order, case and accents aside.
 - A card matches on its name, its site, its address and its folder's label (so a folder's name finds what's in it), and on what it says, as the board's search finds it (`CanvasSearch`): a document card's text, a web card's remembered page name. A card only a layout shows is listed too.
 - A layout matches on its name, or when it shows a card that matches.
