@@ -41,7 +41,7 @@ Decided 2026-11-04 in `.claude/mocks/folio-space-frame.html`. Built for spaces t
 - Sidebar and content meet as one ground (2026-11-27): the split's `NSSplitDividerView` (kept by AppKit at 4pt across the seam even with no divider thickness; the window server drew a 1pt light line at its leading edge, 2pt into the sidebar) is hidden (`ProjectSplitView.hideDividerViews`); a tiling under the frame leaves the project's texture off (`CanvasScrollView.tilesHideTexture`), which showed only in the gutters, a tone step against the sidebar; the board keeps its texture. Beside tiles, the docked sidebar's rows have 4pt on their trailing side (10 leading), so with the 6pt gutter they sit as far from the tiles as from the window's edge; on the Board (no gutter) and in the floating sidebar, 10. The edge handle runs 3pt into the leading tile (`sidebarEdgeOverlap`), so the resize cursor is on the tiles' edge itself.
 - A click on a tile in a layout clicks through to its content as well as focusing it — every board, not only spaces. It always meant to (`tileClicked` listens, never consumes), but stepping in raised the page's frame rate with one frame of "hidden", in the frame the press arrived, and WebKit dropped the press. The pulse now waits for the button to come up (`CanvasPageView.pulseWhenReleased`).
 - The sidebar is a plain split pane in a space (no glass plate), painting the content's `CanvasColorWash` in the space's colour, so the two are one ground; the split's divider line is clear (`ProjectSplitView.hidesDivider`). The custom split view must be set up as the controller's own is (`arrangesAllSubviews = false`, vertical) or every window crashes at launch.
-- The tile grip opens the tile's controls on every board's layouts, project or space (2026-11-05); Pin and Favourite under any frame, a space's or a project's; ✕ is Close, as ⌘W (§ Closing), and Out of the Layout on a board without a frame; search is Settings' engine everywhere. Was: in a space, (`CanvasTileControls`; mock `.claude/mocks/folio-tile-grip.html`): rest on the grip 0.3s, or click it; a click on the grip never closes it. A capsule unfolds from the middle of its top edge (SwiftUI scale and fade on a spring), 4pt under the grip; it ignores the titlebar safe area (a hosting view there pushed it 28pt down); the grip stays above it and still drags the tile. Back, Forward, Reload, the site (click: the address field in place, with suggestions; Return goes, Esc puts it back); Pin, Favourite, Maximize (with two or more tiles), Close (as ⌘W, so ⇧⌘T brings it back; was "Out of the Layout" off a space until 2026-11-27), More (the tile's right-click menu). A tile that isn't a web page has the second half. Closes 0.45s after the pointer leaves grip and capsule (not while editing), when the tile leaves the layout, and on a window resize.
+- The tile grip opens the tile's controls on every board's layouts, project or space (2026-11-05); Pin under any frame, a space's or a project's (Favourite left the capsule 2026-11-30: it's a row's menu and a drag); Home and Set as Home on a pinned card that has left its home (§ Pinned cards have a home); ✕ is Close, as ⌘W (§ Closing), and Out of the Layout on a board without a frame; search is Settings' engine everywhere. Was: in a space, (`CanvasTileControls`; mock `.claude/mocks/folio-tile-grip.html`): rest on the grip 0.3s, or click it; a click on the grip never closes it. A capsule unfolds from the middle of its top edge (SwiftUI scale and fade on a spring), 4pt under the grip; it ignores the titlebar safe area (a hosting view there pushed it 28pt down); the grip stays above it and still drags the tile. Back, Forward, Reload, the site (click: the address field in place, with suggestions; Return goes, Esc puts it back); Pin, Favourite, Maximize (with two or more tiles), Close (as ⌘W, so ⇧⌘T brings it back; was "Out of the Layout" off a space until 2026-11-27), More (the tile's right-click menu). A tile that isn't a web page has the second half. Closes 0.45s after the pointer leaves grip and capsule (not while editing), when the tile leaves the layout, and on a window resize.
 - The grip stays shown while its capsule is open, through a click on it (a press starts a tile drag in case; only dragging 4pt closes the capsule and hides the grip with the others).
 - A lone tile has a grip too, on any board, for its controls; a press on it drags nothing.
 - Not built: Keep as Workspace for an unnamed tiling.
@@ -80,7 +80,8 @@ Decided 2026-11-04 in `.claude/mocks/folio-space-frame.html`. Built for spaces t
 - A row is a card: web, folder, file, note, view. Frames on the board are folders in the sidebar.
 - Folders are how cards are grouped now the board isn't shown (2026-11-29): Move to Folder ▸ on a row's menu (Move N to Folder ▸ on picked rows) lists every folder, then New Folder, which makes one from those cards in one ⌘Z with its name up for typing (`SpaceFrame.moveToFolder`, `newFolder(with:)`). One level: a folder doesn't hold folders.
 - Named workspaces are rows among Pinned, led by a drawing of the layout: its columns and tiles, a web card's tile in its site's hue (`LayoutShapeGlyph`).
-- Pinned and favourite are marks on the card, stored on the node (`pm*` keys), so the board stays the one record. The rest of a space's cards are Today; they stay until closed.
+- Pinned and favourite are marks on the card, stored on the node (`pm*` keys), so the board stays the one record. A favourite is a pinned card shown as an icon. The rest of a space's cards are Today; they stay until closed.
+- Pinning gives a web card a home (§ Pinned cards have a home).
 - Clicking a card that isn't showing, and that no layout holds, replaces the tile you're in, as Arc. In a named workspace of several tiles, that leaves the workspace for the card on its own.
 - Clicking a card that a layout holds (the one on screen, or another named workspace) opens it alone, on the board's own tab; the layouts are left as they were (2026-11-05, `SpaceFrame.openAlone`; was: jumped to the workspace with the card's tile picked).
 - A card's menu has "Show in “<layout>”" for each layout holding it, in the sidebar's order: that workspace's tab with the card's tile forward (`showInLayout`). Jumps from search, the ⌥Tab switcher, ⌘1…9 and ⌃⇥ still go to the layout (`show`).
@@ -171,7 +172,8 @@ Built 2026-11-05.
 Decided 2026-11-13: a tile is a tab. Spaces and projects alike (`SpaceFrame.close`, `SpaceClosing`).
 
 - Close: ⌘W, a row's ✕ or Close, middle-click, the grip's ✕, a tab's ✕, a tab strip's Close Tab and Close Other Tabs, a picked row's Close N Cards.
-- A pinned card or favourite: off the screen, stopped, still pinned (Arc's; `closePinned`). Its ✕ shows only while it's on screen.
+- A pinned card or favourite: off the screen, stopped, still pinned, and back on its home for next time (Arc's; `closePinned`, `CanvasLinkNodeView.sendHome`). Its ✕ shows only while it's on screen.
+- An unpinned card in two or more layouts: out of the layout it's closed in, still in the others.
 - A project's notes card: as a pinned card. ⌘W in Notes closes the window (2026-11-29; it used to go to the board).
 - Any other card: off the board, a space's or a project's. Into Archived Cards (reason Closed) and ⇧⌘T. One ⌘Z puts the card and the layout back.
 - Never asks and never trashes a file: a document card's file stays in the project's docs. The board's Delete still asks.
@@ -191,25 +193,34 @@ Decided 2026-11-13: a tile is a tab. Spaces and projects alike (`SpaceFrame.clos
 
 Decided 2026-11-13 in `.claude/mocks/folio-layout-cards.html`; built the same day (`SpaceLayoutCards`, `SpaceFrame.autoPin`, `removeFromLayout`). Spaces and projects alike.
 
-- An unpinned card lives in one place: Today / Cards, or one layout.
+- An unpinned card lives under its layouts, or in Today / Cards when it's in none.
 - A layout's own cards are rows under the layout's row, and nowhere else. Arc's split.
-- A card used in a second layout is pinned. A pinned card can be in any number of layouts.
+- A card can be in any number of layouts, pinned or not; it's a row under each. Until 2026-11-30 a card used in a second layout was pinned for you, with a toast; pinning means a home now, which being shared says nothing about.
 - Under each layout using it, a pinned card is a row with a pin mark at its end. Its own row is in Pinned.
 - A pinned card's row in Pinned: a layout mark with a count (no count for one). Click: that layout, the card in front; with two or more, a menu of them.
 - Layouts are pinned: rows at the head of Pinned, always.
 - Only the layout on screen is unfolded. A folded layout row shows its drawing.
 - Which layout is up is the board's once it has tiled, and its tab's until then, so the sidebar never shows the in-between (Board lit, every layout folded) while a layout's tab is being built. Its cards unfold with a 0.2 s fade, dropping 4 pt from under its row; folding is instant, and its row's chip lights at once.
 - Click a row under a layout: that layout, that tile in front. Click a row in Pinned or Today: the card alone (`openAlone`).
-- Add to Layout (a row's menu, or a drag onto a layout row or its tiles): an unpinned card moves under that layout, out of Today / Cards. One already in a layout is pinned, and a toast says so: Pinned “<name>”: it’s in 2 layouts, with Undo.
+- Add to Layout (a row's menu, or a drag onto a layout row or its tiles): an unpinned card moves under that layout, out of Today / Cards. One already in a layout is under both.
 - Move to Today / Cards (a row's menu, or dragging it out): out of the layout.
-- Close a layout's own card: as § Closing; Keep puts it back under its layout. Close a pinned card under a layout: Remove from “<layout>”, it leaves that layout only.
+- Close a layout's own card: as § Closing; Keep puts it back under its layout. Close a pinned card, or one another layout uses, under a layout: Remove from “<layout>”, it leaves that layout only.
 - A layout whose last card goes goes too (`dropEmptiedWorkspace`, no question); ⌘Z brings it back, and so do the close toast's Undo and Keep. Closing the last card of the layout on screen shows the card in front before it, alone.
-- Unpin a card two or more layouts use: dimmed, “Unpin (used in Dashboard, Reading)”. Used by one: it then lives under that layout. By none: Today / Cards.
+- Unpin a card: it then lives under the layouts using it, or in Today / Cards when none do.
 - A project's notes card: as a pinned card, never under a layout as its own. The Notes layout isn't a layout row.
 - The layout on screen is read as its board has it; the others as saved. A card in front in the layout on screen is the front row under it; its Pinned row is only on screen.
 - Cards under a layout aren't in ⌘1…9, ⌃⇥ or ⇧-click runs: the layout's row is. They never auto-archive.
-- The auto-pin's Undo: the card out of the layouts it had just joined, and unpinned. The first look at a board after launch pins shared cards quietly.
-- Existing boards, once: a card in two or more layouts is pinned; an unpinned card in one layout leaves Today / Cards for it.
+- Existing boards, once: an unpinned card in one layout leaves Today / Cards for it. Cards pinned by the old rule stay pinned.
+
+## Pinned cards have a home
+
+Decided 2026-11-30: pinning and a web card's two addresses were separate ideas that looked alike (the sidebar's Pin and the header's pin for "make this the address" wore the same glyph), and nothing under a frame told you a card had left its address. Now pinning is what gives a card a home. Spaces and projects alike.
+
+- A pinned web card (a favourite too) has a home: its saved address. Browsing takes it away from home; Home and Set as Home appear in its tile capsule while it's away (`CanvasLinkNodeView.isAwayFromHome`), and under Page ▸ (Set as Home) and More Page Commands ▸ Go Home. Both undo.
+- Pin makes the page the card is on its home, as pinning a browser tab does (`SpaceFrame.homeWhereTheyAre`): a running page is adopted without a reload, one that isn't takes where it was last seen. So does Add to Favourites, a drop into Pinned or the favourites, and Move to Folder into a pinned folder. Same undo step when the page is running in the same turn.
+- Closing a pinned card sends it home for next time (`CanvasLinkNodeView.sendHome`): a running page loads its home; one that isn't forgets where it got to and its picture. Not a step of its own.
+- An unpinned card has no home: it's wherever you browsed it, remembered across relaunch as before ([web-cards.md](web-cards.md)), with no Home or Set as Home. Its saved address in the file stays what it was made with.
+- A board without a frame has no pinning, so every web card there keeps its saved address as its home, with the header's Home and Set as Home, as before.
 
 ## Adding cards from the sidebar
 

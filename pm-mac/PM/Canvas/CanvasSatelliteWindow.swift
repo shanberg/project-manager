@@ -1044,7 +1044,7 @@ final class CanvasSatelliteWindow: NSWindowController, NSWindowDelegate {
         case #selector(pageHardReload(_:)):
             item.title = "Hard Reload"
             return card != nil
-        case #selector(pageHome(_:)): return card?.hasWandered == true
+        case #selector(pageHome(_:)): return card?.isAwayFromHome == true
         case #selector(pageOpenInBrowser(_:)), #selector(pageOpenAddress(_:)): return card != nil
         case #selector(pageOpenAsNewCard(_:)): return card?.liveURL != nil
         case #selector(pagePrint(_:)), #selector(pageExportPDF(_:)), #selector(pageToggleReader(_:)),

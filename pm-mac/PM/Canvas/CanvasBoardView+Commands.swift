@@ -850,8 +850,8 @@ extension CanvasBoardView {
         }
     }
 
-    /// Page ▸: where a web card's page goes, and the two ways its address changes. "Make This the
-    /// Card's Address" is offered only when the page has gone somewhere else; Edit Address… always.
+    /// Page ▸: where a web card's page goes, and the two ways its address changes. "Set as Home" is
+    /// offered only when a card with a home has gone somewhere else; Edit Address… always.
     private func addPageMenu(_ menu: NSMenu, id: String) {
         let page = NSMenu(title: "Page")
         if (nodeViews[id] as? CanvasLinkNodeView)?.canGoBack == true {
@@ -859,8 +859,8 @@ extension CanvasBoardView {
         }
         add(page, many("Reload", "Reload %d Pages"), #selector(reloadLink))
         page.addItem(.separator())
-        if (nodeViews[id] as? CanvasLinkNodeView)?.hasWandered == true {
-            add(page, "Make This the Card\u{2019}s Address", #selector(adoptCurrentAddress))
+        if (nodeViews[id] as? CanvasLinkNodeView)?.isAwayFromHome == true {
+            add(page, "Set as Home", #selector(adoptCurrentAddress))
         }
         add(page, "Edit Address\u{2026}", #selector(editLinkAddress))
         // Settings ▸ Advanced. One card only: an inspector per selected card would be a window each.
@@ -3356,7 +3356,7 @@ extension CanvasBoardView: NSUserInterfaceValidations {
         case #selector(pageHome(_:)):
             // Only when there is somewhere to go back to: a card sitting on its own address is already
             // home, and an item that is always live and usually does nothing teaches nothing.
-            return pageTargets.contains { $0.hasWandered }
+            return pageTargets.contains { $0.isAwayFromHome }
         case #selector(pageOpenInBrowser(_:)):
             return !pageTargets.isEmpty
         case #selector(pagePrint(_:)), #selector(pageExportPDF(_:)):

@@ -79,8 +79,8 @@ enum SpaceClosing {
     }
 }
 
-/// Cards in layouts (docs/spaces.md § Cards in layouts): an unpinned card lives in one place, Today /
-/// Cards or one layout; a card in two layouts is pinned. The decisions, apart from the sidebar.
+/// Cards in layouts (docs/spaces.md § Cards in layouts): a card in a layout is listed under it, under
+/// each layout using it, and not in Today / Cards. The decisions, apart from the sidebar.
 enum SpaceLayoutCards {
     /// The layouts holding each card, in the order given (the sidebar's).
     static func membership(_ layouts: [(name: String, cards: [String])]) -> [String: [String]] {
@@ -89,17 +89,6 @@ enum SpaceLayoutCards {
             for id in Set(layout.cards) { held[id, default: []].append(layout.name) }
         }
         return held
-    }
-
-    /// Unpinned cards in two or more layouts, which are pinned for you. `exempt`: the project's notes.
-    static func toPin(_ held: [String: [String]], isPinned: (String) -> Bool, exempt: String? = nil) -> [String] {
-        held.filter { $0.value.count > 1 && $0.key != exempt && !isPinned($0.key) }.keys.sorted()
-    }
-
-    /// The layouts a card has joined since `before`.
-    static func joined(_ id: String, now: [String: [String]], before: [String: [String]]) -> [String] {
-        let was = Set(before[id] ?? [])
-        return (now[id] ?? []).filter { !was.contains($0) }
     }
 
     /// The layouts left with no cards once `going` have left them (cards gone from the board count as

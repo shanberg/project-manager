@@ -116,9 +116,9 @@ struct CanvasPageControls: View {
             // showing you the problem.
             if page.wandered {
                 HeaderGap()
-                HeaderSymbolButton(symbol: "house", help: "Back to this card\u{2019}s address",
+                HeaderSymbolButton(symbol: "house", help: "Go Home",
                                    action: model.pageHome)
-                HeaderSymbolButton(symbol: "pin", help: "Set as this card\u{2019}s address",
+                HeaderSymbolButton(symbol: "square.and.arrow.down", help: "Set as Home",
                                    action: model.pageAdoptAddress)
             }
         }

@@ -77,6 +77,12 @@ enum SpaceCardMarks {
             case .pinned(let folder), .today(let folder): return folder
             }
         }
+
+        /// Whether a card put here is pinned — and so gets a home.
+        var pins: Bool {
+            if case .today = self { return false }
+            return true
+        }
     }
 
     /// The smallest frame holding the card's centre — the folder `CanvasItems.sections` lists it in.

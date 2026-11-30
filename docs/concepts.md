@@ -238,7 +238,7 @@ Also called a *sitting* in the app. ([sessions.md](sessions.md), [tile-sessions.
 
 ([web-cards.md](web-cards.md))
 
-- A `link` node. The file holds its saved address; browsing changes its live address. Only Pin writes the live address back as the saved one. Home returns to the saved address.
+- A `link` node. The file holds its saved address; browsing changes its live address. Only Set as Home (and pinning, under a frame) writes the live address back as the saved one. Go Home returns to the saved address. Under a frame only a pinned card has a home ([spaces.md](spaces.md) § Pinned cards have a home).
 - The live address is remembered across relaunch, without the page's state.
 - Session: `pmSession` names a profile; none means the shared one. "Private" is a single session shared by all private cards and never kept on disk.
 - A scroll gesture belongs to what it began on: a card that has something to scroll, else the board, to the end of its momentum. A new swipe at the same pointer within 0.8s of a pan keeps panning, though the pan has carried a card under it (`CanvasBoardView.panCarriesFor`, 2026-11-05); moving the pointer or pausing aims afresh, so a swipe that starts on a card you went to scrolls that card.
@@ -347,7 +347,8 @@ Also called a *sitting* in the app. ([sessions.md](sessions.md), [tile-sessions.
 | Open in New Window | A second project window showing a layout | |
 | Move Tiles to Windows / Gather Windows | Every tile out, and every one back | Pop Out Workspace, Gather Workspace |
 | Put Back in "X" | One satellite back into its slot | Bring Back to Workspace |
-| Pin | Keep a card in the sidebar | |
+| Pin | Keep a card in the sidebar, and give it a home | |
+| Go Home / Set as Home | A web card back on its home; the page it's on made its home | Back to Card’s Address, Make This the Card’s Address, Pin (an address), Pin Address |
 | Lock Width / Lock Height; Lock Left Column | Hold a tile's or column's size | Pin Width, Pin Tile Width, Pin Left Column |
 | Make Main Tile; Main and Stack | The big tile, and the arrangement with one | Master |
 | Browser Profile ▸ | A web card's cookie jar | Session ▸ (a session is a sitting on a project) |

@@ -1156,7 +1156,7 @@ final class CanvasPaneController: NSViewController, NSMenuItemValidation {
             host: card.liveHost,
             liveAddress: card.liveURL?.absoluteString ?? card.address,
             savedAddress: card.address,
-            wandered: card.hasWandered,
+            wandered: card.isAwayFromHome,
             canGoBack: card.canGoBack,
             canGoForward: card.canGoForward,
             isLoading: card.showsLoad,

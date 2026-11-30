@@ -50,18 +50,25 @@ looks like a board of ordinary ones until you step into one.
 
 `CanvasContent.link(url:)` is the address written on the board — what the card is **for**, and the only
 thing in the `.canvas` file. Where the page has actually got to is separate, and always was: the header
-calls it *wandered* and offers the two buttons that resolve it, Home and Pin.
+calls it *wandered* and offers the two buttons that resolve it, Home and Set as Home (Pin until
+2026-11-30, when the word went to the sidebar alone).
+
+> **Under a frame (2026-11-30), only a pinned card has a home.** Pinning is what gives a card one, and
+> the tile capsule offers Home and Set as Home only on a pinned card that has left it; closing a pinned
+> card sends it home. An unpinned card is simply wherever you browsed it. See
+> [spaces.md](spaces.md) § Pinned cards have a home. What follows still holds for every card: the
+> wandered address is remembered, and only an act you choose writes the file.
 
 Keeping those apart is the load-bearing decision. A card whose saved address quietly followed wherever
 you looked would be a board that rewrites itself while you read it — in a file Obsidian also has open
-and git may well be watching. So navigation never writes the document; only Pin does, and Pin is a
-button you press.
+and git may well be watching. So navigation never writes the document; only Set as Home (or pinning) does,
+and that is something you do.
 
 **But forgetting the second address is not neutral either.** Until now the wandered location lived in
 `CanvasPageHandover.resumes`, a dictionary in memory, so it survived a pause — a page frozen on the
 canvas woke in a workspace tile where you left it — and died at quit. You followed three links out of a
 tracker, closed the lid, and the board had tidied up after you. Losing it was never the safe option:
-Home and Pin are how a wandered card is resolved, and an app that forgets overnight has taken that
+Home and Set as Home are how a wandered card is resolved, and an app that forgets overnight has taken that
 choice away rather than made it.
 
 [`CanvasPageVisits`](../pm-mac/PM/Canvas/CanvasPageVisits.swift) writes it down. Two rules make it
@@ -85,7 +92,7 @@ every browser has taught people to look for it.
 
 | gesture | what happens |
 |---|---|
-| click | the card goes there — wandered, with Home and Pin in the header |
+| click | the card goes there — wandered, with Home and Set as Home in the header |
 | ⌘-click | on the board: a card of its own beside this one, with no line. In a workspace: a tab in this tile, showing |
 | ⇧⌘-click | the same, but a workspace tab opens behind and you stay on this page |
 | middle-click | the same as ⌘-click (the gesture's one meaning in every browser) |
@@ -336,7 +343,7 @@ is written down here because two of them used to get it wrong silently.
 | means the **saved** address | means the **live** one |
 |---|---|
 | Home — the whole point of it | Open in Browser |
-| Pin, which overwrites the saved one with the live one | Copy Address |
+| Set as Home, which overwrites the saved one with the live one | Copy Address |
 | the placeholder's name and host: a card is *for* something | the header's field, and what VoiceOver reads |
 | Sign In / Sign Out / Block Ads — per site, and the site is the card's | Add Link/Page to Project |
 
