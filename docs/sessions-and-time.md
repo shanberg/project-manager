@@ -71,6 +71,13 @@ a one-line capture into an unfocused project starts one.
   as one line with a Capture or Agent tag and no end or duration; `pm day` adds `(capture)` or `(agent)`.
   Nothing is stored: the write still lands in the current session as before, and focusing the project
   afterwards makes it an ordinary one.
+- **C1 — End Session…** (File menu, a standard alert sheet on the project window): a field, "Next time,
+  start with…", and "Make it the focused task". It appends `next: <text>` as the session's last prose
+  (`sessionNextLine`) and, when checked, adds the text as a task, which takes focus. Enabled only while a
+  session is going. Sessions still end on their own.
+- **D1 (stories) — Arriving in context:** once the project has gone cold, its card shows "Last session,
+  Nov 16 · you left" over that line (`sessionLeftOff`): the last `next:` line of the newest session with
+  anything in it. A later session without one means you moved on, and nothing is shown.
 - **D5 on screen:** "Count as a Session", "One Session", and "Session" for an unnamed one replace
   "Sitting". Settings keys and `pmSitting` keep their names.
 
@@ -80,6 +87,6 @@ a one-line capture into an unfocused project starts one.
 2. ✓ The Time card opens into sessions; time with no session shows on Day (E6, E3).
 3. ✓ Mark reviews by more than the label (F2): built in #25 as a line a finished review writes in its notes (`ProjectReview.wasReview`).
 4. ✓ Attention keeps a session current, and a session a write starts is headed with when that attention began (A2, D1, D2). A1's focused time with no session already shows on Day (E3). Captures and agent writes are a line on Day (A4, H2).
-5. End Session's next-step line, and arriving in context (C1, D1 of the stories).
+5. ✓ End Session's next-step line, and arriving in context (C1, D1 of the stories).
 6. One Tend list (G1, G3).
 7. Write in Session and New Session, meetings, and the rest (A3, A5, B1, C3, E5).

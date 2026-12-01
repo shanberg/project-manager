@@ -241,3 +241,48 @@ public func currentSessionPreservingFormat(rawText: String, lastEdited: Date?, n
     else { return nil }
     return CurrentSession(rawText: withSession, sessionIndex: index, started: true)
 }
+
+// MARK: - Where you left off (docs/sessions-and-time.md C1, D1)
+//
+// End Session… writes one line as the session's last prose, `next: <what to start with>`. Coming back
+// to a project after it has gone cold, the card shows that line from the newest session that has
+// anything in it, so you arrive in context. A later session without one means you've moved on, and
+// nothing is shown.
+
+/// The line End Session… leaves, and the session it was left in.
+public struct SessionLeftOff: Equatable, Sendable {
+    /// The session's heading date, as the notes write it (`Mon, Nov 16, 2026`).
+    public var date: String
+    /// What to start with, without the `next:`.
+    public var text: String
+
+    public init(date: String, text: String) {
+        self.date = date
+        self.text = text
+    }
+}
+
+/// The prefix End Session… writes.
+public let sessionNextPrefix = "next:"
+
+/// The prose line End Session… appends for `text`, or nil for nothing to say.
+public func sessionNextLine(_ text: String) -> String? {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        .replacingOccurrences(of: "\n", with: " ")
+    return trimmed.isEmpty ? nil : "\(sessionNextPrefix) \(trimmed)"
+}
+
+/// The last `next:` line of the newest session with anything in it. Nil when that session has none.
+/// Sessions are newest first. Pure.
+public func sessionLeftOff(_ notes: ProjectNotes) -> SessionLeftOff? {
+    guard let session = notes.sessions.first(where: {
+        !$0.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }) else { return nil }
+    for line in session.body.components(separatedBy: "\n").reversed() {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.lowercased().hasPrefix(sessionNextPrefix) else { continue }
+        let text = trimmed.dropFirst(sessionNextPrefix.count).trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? nil : SessionLeftOff(date: session.date, text: text)
+    }
+    return nil
+}

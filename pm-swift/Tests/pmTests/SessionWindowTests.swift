@@ -274,3 +274,54 @@ final class SessionAttentionTests: XCTestCase {
                        sessionTimeLabel(now))
     }
 }
+
+/// End Session's line, and finding it again (docs/sessions-and-time.md C1, D1).
+final class SessionLeftOffTests: XCTestCase {
+    private func notes(_ markdown: String) throws -> ProjectNotes { try parseNotes(markdown: markdown) }
+
+    func testTheLineIsTrimmedAndOneLine() {
+        XCTAssertEqual(sessionNextLine("  Tighten nav labels,\nthen send to Dana "),
+                       "next: Tighten nav labels, then send to Dana")
+        XCTAssertNil(sessionNextLine("   "))
+    }
+
+    /// The newest session with anything in it says where you left off; an empty heading above it
+    /// doesn't count, and a later line wins over an earlier one.
+    func testTheNewestSessionsLastNextLine() throws {
+        let read = try notes("""
+        # P
+
+        ## Sessions
+
+        ### Tue, Nov 17, 2026 9:00 AM
+
+        ### Mon, Nov 16, 2026 9:10 AM
+
+        next: an older thought
+
+        - [x] Email Dana
+
+        next: Tighten nav labels, then send to Dana
+        """)
+        XCTAssertEqual(sessionLeftOff(read),
+                       SessionLeftOff(date: "Mon, Nov 16, 2026", text: "Tighten nav labels, then send to Dana"))
+    }
+
+    /// A later session without one means you moved on.
+    func testALaterSessionWithoutOneShowsNothing() throws {
+        let read = try notes("""
+        # P
+
+        ## Sessions
+
+        ### Tue, Nov 17, 2026 9:00 AM
+
+        Something else.
+
+        ### Mon, Nov 16, 2026 9:10 AM
+
+        next: Tighten nav labels
+        """)
+        XCTAssertNil(sessionLeftOff(read))
+    }
+}
