@@ -40,6 +40,38 @@ final class KeyablePanel: NSPanel {
         return true
     }
 
+    /// Whether a click on a text field or text view takes the keyboard on its own, before the click
+    /// is delivered — so the click that lands in a field is the one that puts the caret there.
+    ///
+    /// The gate above leaves every click on a panel that isn't key to its controls, and the panel's
+    /// own paths for opening its editors are what take key. A field already showing — the companion's
+    /// line for adding to the note, a session note left open in it — has no such path: clicking it
+    /// reached the field in a window that wasn't key, so it neither took the caret nor the keystrokes
+    /// that followed, which went on into the satellite behind. Only for a click that lands on editable
+    /// text, which is what `becomesKeyOnlyIfNeeded` meant to do and can't on a hosting view.
+    var takesKeyForTextClicks = false
+
+    override func sendEvent(_ event: NSEvent) {
+        if takesKeyForTextClicks, event.type == .leftMouseDown, !isKeyWindow, landsOnEditableText(event) {
+            takeKey()
+        }
+        super.sendEvent(event)
+    }
+
+    /// Whether the view under the click edits text: a text view or field that is editable, or a view
+    /// inside one.
+    private func landsOnEditableText(_ event: NSEvent) -> Bool {
+        guard let content = contentView else { return false }
+        let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        var view = content.hitTest(point)
+        while let current = view {
+            if let text = current as? NSTextView, text.isEditable { return true }
+            if let field = current as? NSTextField, field.isEditable { return true }
+            view = current.superview
+        }
+        return false
+    }
+
     /// Take key focus deliberately. `canBecomeKey` is consulted at this moment, so the gate opens just
     /// long enough for the panel to become key; `FocusPanelController` shuts it again on resign.
     func takeKey() {
