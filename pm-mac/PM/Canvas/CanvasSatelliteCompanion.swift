@@ -416,6 +416,9 @@ final class CanvasSatelliteCompanion: NSObject, NSWindowDelegate {
                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
         panel.tabbingMode = .disallowed
+        // A click in the note line or an open note takes the keyboard there and then — see
+        // `KeyablePanel.takesKeyForTextClicks`.
+        panel.takesKeyForTextClicks = true
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
