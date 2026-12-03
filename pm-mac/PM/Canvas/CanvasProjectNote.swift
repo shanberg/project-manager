@@ -1611,12 +1611,18 @@ struct CanvasProjectNote: View {
     private func beginCurrentSession(forcingNew: Bool = false) {
         guard store.projectName != nil else { return }
         activeEditor = nil
+        // Which session is open, taken before the write: a session it starts goes in at index 0, which
+        // is where the open note was if that one was the newest (`CanvasNoteOpening`).
+        let wasOpen = openNote.flatMap { store.sessionRef(at: $0) }
         // Only on success: a session that couldn't be opened leaves whatever note was showing alone.
         store.openCurrentSession(forcingNew: forcingNew) { index in
             guard let index else { return }
-            // A note already open is another sitting's when the index moved or a new one was made at
-            // its index: a new editor, on this one (`noteOpening`).
-            if openNote != nil, forcingNew || openNote != index { noteOpening &+= 1 }
+            // A note already open is another session's unless it is this very one: a new editor, on
+            // this one (`noteOpening`).
+            if openNote != nil,
+               CanvasNoteOpening.needsNewEditor(open: wasOpen, landed: store.sessionRef(at: index)) {
+                noteOpening &+= 1
+            }
             openNote = index
         }
     }
