@@ -254,6 +254,8 @@ targets:
       - path: PM/Canvas/CanvasPageSnapshots.swift
       - path: PM/Canvas/CanvasFrozenPageView.swift
       - path: PM/Canvas/CanvasCardSession.swift
+      # New Session's choice of a fresh note editor, by which session rather than which index.
+      - path: PM/Canvas/CanvasNoteOpening.swift
       # The address bar's session pill, which is a file of its own so it can be drawn and measured
       # here — see CanvasSessionPillTests.
       - path: PM/Canvas/CanvasSessionPill.swift
